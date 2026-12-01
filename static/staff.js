@@ -2,6 +2,7 @@
 
 const root = document.getElementById("root");
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 const state = {
   user: null, view: "patients",
   patients: [], patient: null, study: null,
@@ -13,12 +14,28 @@ const state = {
   queue: [], queueFilter: "all", lastNewCount: null,
 };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const recordNo = (id) => String(id).padStart(4, "0");
+
+// Charting ink, the convention dentists already use: red needs treatment, blue is existing work.
+const INK = {
+  "Tooth Fracture": "red", "Periapical Lesion": "red", "Retained Root": "red", "Dental Caries": "red",
+  "Impacted Third Molar": "red", "Endodontically Treated Tooth": "blue", "Missing Tooth": "missing",
+};
+const ABBR = {
+  "Tooth Fracture": "Fx", "Periapical Lesion": "PA", "Retained Root": "RR", "Dental Caries": "C",
+  "Impacted Third Molar": "Imp", "Endodontically Treated Tooth": "RCT", "Missing Tooth": "M",
+};
+const FILM_INK = { red: "var(--film-red)", blue: "var(--film-blue)", missing: "var(--film-grey)" };
+const CHART_INK = { red: "var(--red)", blue: "var(--blue)", missing: "var(--ink-2)" };
+const PRIORITY = Object.keys(INK); // most serious first: a tooth is drawn in the ink of its worst finding
 
 // ---------------------------------------------------------------- toasts and tooltip
 
 const toasts = h("div", { class: "toasts", role: "status", "aria-live": "polite" });
 const tip = h("div", { class: "tip", role: "tooltip", hidden: true });
-document.body.append(toasts, tip);
+const dropOverlay = h("div", { class: "drop-overlay", "aria-hidden": "true" }, h("p", {}, "Drop the X-ray to file it"));
+document.body.append(toasts, tip, dropOverlay);
 
 function toast(message, { action, tone } = {}) {
   const el = h("div", { class: `toast${tone ? ` ${tone}` : ""}` }, h("span", {}, message));
@@ -36,6 +53,19 @@ function showTip(lines, x, y) {
   tip.style.top = `${y + 18}px`;
 }
 const hideTip = () => { tip.hidden = true; };
+function withTip(el, label) {
+  const show = () => { const r = el.getBoundingClientRect(); showTip([label], r.left - 10, r.bottom - 10); };
+  el.addEventListener("mouseenter", show);
+  el.addEventListener("focus", show);
+  el.addEventListener("mouseleave", hideTip);
+  el.addEventListener("blur", hideTip);
+  return el;
+}
+
+function busy(button, on, label, iconName) {
+  button.disabled = on;
+  button.replaceChildren(on ? h("span", { class: "spinner", "aria-hidden": "true" }) : (iconName ? icon(iconName) : ""), label);
+}
 
 // ---------------------------------------------------------------- boot and sign-in
 
@@ -51,13 +81,16 @@ async function boot() {
 function renderLogin() {
   const err = h("p", { class: "error", role: "alert", hidden: true });
   const submit = h("button", { class: "btn", type: "submit" }, "Sign in");
-  const form = h("form", { novalidate: true },
-    h("div", {}, h("p", { class: "wordmark" }, "Bitewing"), h("h1", {}, "Sign in")),
-    h("div", { class: "field" }, h("label", { for: "u" }, "Username"),
-      h("input", { type: "text", id: "u", name: "username", autocomplete: "username", required: true })),
-    h("div", { class: "field" }, h("label", { for: "p" }, "Password"),
-      h("input", { type: "password", id: "p", name: "password", autocomplete: "current-password", required: true })),
+  const form = h("form", { class: "body", novalidate: true },
+    h("h1", {}, "Clinic sign-in"), h("p", { class: "lede" }, "For dentists and clinic staff."),
+    h("label", { class: "cell" }, h("span", { class: "cap" }, "Username"),
+      h("input", { type: "text", name: "username", autocomplete: "username", required: true })),
+    h("label", { class: "cell" }, h("span", { class: "cap" }, "Password"),
+      h("input", { type: "password", name: "password", autocomplete: "current-password", required: true })),
     err, submit);
+  const card = h("div", { class: "login-card" },
+    h("div", { class: "top" }, h("span", { class: "wordmark" }, brandMark(), "Bitewing"), h("span", { class: "cap" }, "Staff only")),
+    form, h("p", { class: "login-foot" }, "Records and X-rays are stored on this clinic's own server."));
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     err.hidden = true;
@@ -68,19 +101,14 @@ function renderLogin() {
     } catch (ex) {
       err.textContent = ex.message;
       err.hidden = false;
-      form.classList.remove("shake");
-      void form.offsetWidth; // restart the animation
-      form.classList.add("shake");
+      card.classList.remove("shake");
+      void card.offsetWidth; // restart the animation
+      card.classList.add("shake");
       busy(submit, false, "Sign in");
     }
   });
-  root.replaceChildren(h("main", { class: "login" }, form));
+  root.replaceChildren(h("main", { class: "login" }, card));
   form.username.focus();
-}
-
-function busy(button, on, label) {
-  button.disabled = on;
-  button.replaceChildren(...(on ? [h("span", { class: "spinner", "aria-hidden": "true" })] : []), label);
 }
 
 async function signOut() {
@@ -88,25 +116,29 @@ async function signOut() {
   location.reload();
 }
 
-// ---------------------------------------------------------------- shell
+// ---------------------------------------------------------------- frame
 
 function renderApp() {
-  const tab = (view, label, extra) => h("button", {
-    class: "tab", "aria-current": state.view === view ? "page" : false,
-    onclick: () => { state.view = view; renderApp(); },
-  }, label, extra);
+  const tab = (view, label, extra) => h("button", { class: "tab", "aria-current": state.view === view ? "page" : false, onclick: () => go(view) }, label, extra);
   const count = h("span", { class: "count num", id: "new-count", hidden: true });
-  root.replaceChildren(
+  root.replaceChildren(h("div", { class: "app" },
     h("header", { class: "topbar" },
-      h("span", { class: "wordmark" }, "Bitewing"),
-      h("nav", { "aria-label": "Sections" }, tab("patients", "Patients"), tab("requests", "Patient requests", count)),
-      h("div", { class: "who" },
-        h("button", { class: "btn btn-quiet btn-small", onclick: openHelp, "aria-keyshortcuts": "?" }, "Shortcuts"),
-        h("span", {}, state.user.display_name),
-        h("button", { class: "btn btn-quiet btn-small", onclick: signOut }, "Sign out"))),
-    h("main", { id: "view" }));
+      h("span", { class: "wordmark" }, brandMark(), "Bitewing"),
+      h("nav", { class: "tabs", "aria-label": "Sections" }, tab("patients", "Patient file"), tab("requests", "Requests", count)),
+      h("div", { class: "top-actions" },
+        h("button", { class: "search-btn", onclick: openPalette, "aria-keyshortcuts": "Control+K" }, icon("search"), h("span", {}, "Find a patient or action"), h("kbd", {}, isMac ? "⌘K" : "Ctrl K")),
+        withTip(h("button", { class: "icon-btn", "aria-label": "Keyboard shortcuts", onclick: openHelp }, icon("keyboard")), "Keyboard shortcuts"),
+        h("span", { class: "who" }, state.user.display_name),
+        h("button", { class: "btn btn-text btn-sm", onclick: signOut }, "Sign out"))),
+    h("main", { id: "view", class: "view" })));
   refreshNewCount();
   if (state.view === "patients") renderPatients(); else renderQueue();
+}
+
+function go(view) {
+  state.view = view;
+  hideTip();
+  renderApp();
 }
 
 async function refreshNewCount() {
@@ -121,51 +153,107 @@ async function refreshNewCount() {
   const n = state.queue.filter((t) => t.status === "new").length;
   el.textContent = n;
   el.hidden = n === 0;
-  el.setAttribute("aria-label", `${n} new`);
   if (state.lastNewCount !== null && n > state.lastNewCount) {
     el.classList.remove("pulse");
     void el.offsetWidth;
     el.classList.add("pulse");
     const more = n - state.lastNewCount;
-    toast(`${more} new patient request${more > 1 ? "s" : ""}`, state.view === "requests" ? {} : {
-      action: { label: "View", fn: () => { state.view = "requests"; renderApp(); } },
-    });
+    toast(`${more} new patient request${more > 1 ? "s" : ""}`, state.view === "requests" ? {} : { action: { label: "View", fn: () => go("requests") } });
     if (state.view === "requests") renderQueueBody();
   }
   state.lastNewCount = n;
 }
 setInterval(refreshNewCount, 60_000);
 
+function dialogHead(title, d) {
+  return h("div", { class: "dialog-head" }, h("h2", { id: `${d.id}-title` }, title),
+    h("button", { class: "icon-btn", "aria-label": "Close", onclick: () => d.close() }, icon("x")));
+}
+
 function openHelp() {
   const keys = [
-    ["J", "Next finding"], ["K", "Previous finding"], ["C", "Confirm the selected finding"],
-    ["X", "Reject the selected finding"], ["U", "Undo the decision on the selected finding"],
-    ["F", "Zoom to the selected finding"], ["+ and -", "Zoom in and out"], ["0", "Fit the X-ray to the screen"],
-    ["Esc", "Clear the selection"], ["/", "Search patients"], ["?", "Show this list"],
+    [isMac ? "⌘ K" : "Ctrl K", "Find a patient or action"], ["J  /  K", "Next / previous finding"],
+    ["C", "Confirm the selected finding"], ["X", "Reject the selected finding"], ["U", "Undo the decision"],
+    ["F", "Zoom to the selected finding"], ["+  /  -", "Zoom in / out"], ["0", "Fit the X-ray"],
+    ["[", "Show or hide the patient file"], ["Esc", "Clear the selection"], ["?", "This list"],
   ];
-  const d = h("dialog", { class: "help", "aria-labelledby": "help-title" },
-    h("div", { class: "panel-head" }, h("h2", { id: "help-title" }, "Keyboard shortcuts"),
-      h("button", { class: "btn btn-quiet btn-small", onclick: () => d.close() }, "Close")),
+  const d = h("dialog", { class: "help", id: "help", "aria-labelledby": "help-title" });
+  d.append(dialogHead("Keyboard shortcuts", d),
     h("table", {}, h("tbody", {}, keys.map(([k, what]) => h("tr", {}, h("td", {}, h("kbd", {}, k)), h("td", {}, what))))));
   d.addEventListener("close", () => d.remove());
   document.body.append(d);
   d.showModal();
 }
 
-// ---------------------------------------------------------------- patients
+// ---------------------------------------------------------------- command palette
+
+function openPalette() {
+  hideTip();
+  if (document.querySelector("dialog.palette")) return;
+  const input = h("input", { type: "text", placeholder: "Patient name or command", "aria-label": "Search", autocomplete: "off" });
+  const list = h("ul", { role: "listbox" });
+  const d = h("dialog", { class: "palette", "aria-label": "Find" },
+    h("div", { class: "palette-input" }, icon("search"), input, h("kbd", {}, "Esc")), list);
+  let items = [], sel = 0, timer, found = [];
+  const commands = () => [
+    { label: "Open the patient file", iconName: "users", run: () => go("patients") },
+    { label: "Open patient requests", iconName: "inbox", run: () => go("requests") },
+    state.patient?.name && state.view === "patients" && { label: `Upload an X-ray for ${state.patient.name}`, iconName: "upload", run: () => document.getElementById("upload-input")?.click() },
+    { label: "Keyboard shortcuts", iconName: "keyboard", run: openHelp },
+  ].filter(Boolean);
+  const paint = () => {
+    const q = input.value.trim().toLowerCase();
+    const cmds = commands().filter((c) => !q || c.label.toLowerCase().includes(q));
+    items = [...found.map((p) => ({ label: p.name, sub: `No. ${recordNo(p.id)}`, run: () => { state.view = "patients"; state.patient = { id: p.id }; renderApp(); } })), ...cmds];
+    sel = clamp(sel, 0, Math.max(0, items.length - 1));
+    const row = (it, i) => h("li", { role: "option", "aria-selected": i === sel ? "true" : "false",
+      onmousemove: () => { if (sel !== i) { sel = i; paint(); } }, onclick: () => pick(i) },
+      it.iconName ? icon(it.iconName) : icon("users"), h("span", { class: "grow" }, it.label), it.sub ? h("span", { class: "hint num" }, it.sub) : null);
+    const out = [];
+    if (found.length) out.push(h("li", { class: "group", role: "presentation" }, "Patients"), ...found.map((_, i) => row(items[i], i)));
+    if (cmds.length) out.push(h("li", { class: "group", role: "presentation" }, "Actions"), ...cmds.map((_, j) => row(items[found.length + j], found.length + j)));
+    if (!items.length) out.push(h("li", { class: "group", role: "presentation" }, "Nothing matches that name."));
+    list.replaceChildren(...out);
+  };
+  const search = async () => {
+    try { found = (await api(`/api/patients?q=${encodeURIComponent(input.value.trim())}`)).slice(0, 6); } catch { found = []; }
+    sel = 0;
+    paint();
+  };
+  const pick = (i) => { const it = items[i]; if (!it) return; d.close(); it.run(); };
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 120); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); sel = (sel + 1) % Math.max(1, items.length); paint(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); sel = (sel - 1 + items.length) % Math.max(1, items.length); paint(); }
+    else if (e.key === "Enter") { e.preventDefault(); pick(sel); }
+  });
+  d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+  search();
+}
+
+// ---------------------------------------------------------------- patient file
 
 async function renderPatients() {
-  const list = h("ul", { id: "patient-list", "aria-busy": "true" },
-    [1, 2, 3, 4].map(() => h("li", { class: "skeleton", "aria-hidden": "true" })));
-  const search = h("input", { type: "search", placeholder: "Search by name", "aria-label": "Search patients",
-    "aria-keyshortcuts": "/", oninput: (e) => loadPatients(e.target.value) });
+  const list = h("ul", { class: "index-list", id: "patient-list", "aria-busy": "true" }, [1, 2, 3, 4].map(() => h("li", { class: "skeleton", "aria-hidden": "true" })));
+  const search = h("input", { type: "search", placeholder: "Search by name", "aria-label": "Search patients", oninput: (e) => loadPatients(e.target.value) });
   const addForm = h("form", { class: "add-patient", hidden: true, novalidate: true },
-    h("div", { class: "field" }, h("label", { for: "np-name" }, "Full name"), h("input", { type: "text", id: "np-name", name: "name", required: true, maxlength: "120" })),
+    h("label", { class: "cell" }, h("span", { class: "cap" }, "Full name"), h("input", { type: "text", name: "name", required: true, maxlength: "120" })),
     h("div", { class: "pair" },
-      h("div", { class: "field" }, h("label", { for: "np-year" }, "Birth year"), h("input", { type: "number", id: "np-year", name: "birth_year", min: "1900", max: "2100" })),
-      h("div", { class: "field" }, h("label", { for: "np-phone" }, "Phone"), h("input", { type: "tel", id: "np-phone", name: "phone" }))),
+      h("label", { class: "cell" }, h("span", { class: "cap" }, "Birth year"), h("input", { type: "number", name: "birth_year", min: "1900", max: "2100" })),
+      h("label", { class: "cell" }, h("span", { class: "cap" }, "Phone"), h("input", { type: "tel", name: "phone" }))),
     h("p", { class: "error", role: "alert", hidden: true }),
-    h("button", { class: "btn", type: "submit" }, "Save patient"));
+    h("div", { class: "actions" },
+      h("button", { class: "btn btn-line btn-sm", type: "button", onclick: () => toggleAdd(false) }, "Cancel"),
+      h("button", { class: "btn btn-sm", type: "submit" }, "Open a record")));
+  const addBtn = withTip(h("button", { class: "icon-btn", "aria-label": "New patient", "aria-expanded": "false", onclick: () => toggleAdd(addForm.hidden) }, icon("plus")), "New patient");
+  function toggleAdd(open) {
+    addForm.hidden = !open;
+    addBtn.setAttribute("aria-expanded", String(open));
+    if (open) addForm.elements.name.focus(); else addForm.reset();
+  }
   addForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = addForm.elements;
@@ -175,27 +263,19 @@ async function renderPatients() {
     try {
       const { id } = await api("/api/patients", { method: "POST", json: {
         name: f.name.value, birth_year: f.birth_year.value ? Number(f.birth_year.value) : null, phone: f.phone.value || null } });
-      toast(`Added ${f.name.value.trim()}`);
-      addForm.reset();
-      addForm.hidden = true;
+      toast(`Opened record No. ${recordNo(id)} for ${f.name.value.trim()}`);
+      toggleAdd(false);
       await loadPatients(search.value);
       openPatient(id);
     } catch (ex) { err.textContent = ex.message; err.hidden = false; }
   });
 
-  const chart = h("section", { class: "chart", id: "chart" });
-  wireDrop(chart);
-  document.getElementById("view").replaceChildren(
-    h("div", { class: "workspace" },
-      h("aside", { class: "roster", "aria-label": "Patients" },
-        h("div", { class: "field" }, search),
-        h("button", { class: "btn btn-quiet", "aria-expanded": "false", onclick: (e) => {
-          addForm.hidden = !addForm.hidden;
-          e.currentTarget.setAttribute("aria-expanded", String(!addForm.hidden));
-          if (!addForm.hidden) addForm.elements.name.focus();
-        } }, "Add patient"),
-        addForm, list),
-      chart));
+  document.getElementById("view").replaceChildren(h("div", { class: "desk", id: "desk" },
+    h("aside", { class: "index", "aria-label": "Patient file" },
+      h("div", { class: "index-head" }, h("div", { class: "row" }, h("h2", {}, "Patient file"), addBtn),
+        h("div", { class: "search" }, icon("search"), search), addForm),
+      list),
+    h("div", { class: "sheet-wrap", id: "sheet" })));
   await loadPatients("");
   if (state.patient) openPatient(state.patient.id); else renderNoPatient();
 }
@@ -206,63 +286,87 @@ async function loadPatients(q) {
   if (!list) return;
   list.removeAttribute("aria-busy");
   list.replaceChildren(...state.patients.map((p) => h("li", {},
-    h("button", { "aria-current": state.patient?.id === p.id ? "true" : false, onclick: () => openPatient(p.id) },
-      h("span", {}, p.name),
-      h("small", {}, p.study_count ? `${p.study_count} X-ray${p.study_count > 1 ? "s" : ""}` : "No X-rays yet")))));
-  if (!state.patients.length) list.replaceChildren(h("li", { class: "muted roster-empty" }, q ? "No patient matches that name." : "No patients yet. Add your first one above."));
+    h("button", { class: "card-row", "aria-current": state.patient?.id === p.id ? "true" : false, onclick: () => openPatient(p.id) },
+      h("span", { class: "card-no num" }, recordNo(p.id)),
+      h("span", {}, h("span", { class: "who-name" }, p.name),
+        h("small", {}, p.study_count ? `${p.study_count} X-ray${p.study_count > 1 ? "s" : ""} on file` : "No X-rays yet"))))));
+  if (!state.patients.length) list.replaceChildren(h("li", { class: "list-empty" }, q ? "No patient matches that name." : "No records yet. Open one with the plus button."));
+}
+
+function blank(title, text, action) {
+  return h("div", { class: "blank" }, h("h2", {}, title), h("p", {}, text), action || null);
+}
+
+// The patient file folds away to give the record room. Your choice is remembered; by default it
+// folds on screens narrower than 1500 px once a patient is open, and is always shown when none is.
+function applyIndex() {
+  const desk = document.getElementById("desk");
+  if (!desk) return;
+  const pref = localStorage.getItem("bw.index");
+  const open = !state.patient?.name || pref === "open" || (pref === null && innerWidth >= 1500);
+  desk.classList.toggle("index-closed", !open);
+  desk.querySelector(".index").inert = !open;
+  document.getElementById("index-toggle")?.setAttribute("aria-pressed", String(open));
+}
+function toggleIndex() {
+  const opening = document.getElementById("desk")?.classList.contains("index-closed");
+  localStorage.setItem("bw.index", opening ? "open" : "closed");
+  applyIndex();
+  setTimeout(() => { if (state.study) zoomTo(state.zoom, false); }, 260);
 }
 
 function renderNoPatient() {
   state.study = null;
-  document.getElementById("chart").replaceChildren(h("div", { class: "empty" },
-    h("h2", {}, "Choose a patient"),
-    h("p", { class: "muted" }, "Pick someone from the list, or add a new patient to upload their panoramic X-ray.")));
+  applyIndex();
+  document.getElementById("sheet").replaceChildren(h("article", { class: "record" },
+    blank("Choose a patient record", "Pick a card from the patient file, or open a new record with the plus button.")));
 }
 
 async function openPatient(id) {
   state.patient = await api(`/api/patients/${id}`);
   state.study = null;
-  loadPatients(document.querySelector(".roster input[type=search]")?.value || "");
+  loadPatients(document.querySelector(".index input[type=search]")?.value || "");
   const p = state.patient;
-  const fileInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true,
+  const fileInput = h("input", { type: "file", id: "upload-input", accept: "image/png,image/jpeg,image/webp", hidden: true,
     onchange: (e) => { if (e.target.files[0]) uploadXray(e.target.files[0]); e.target.value = ""; } });
-  const facts = [p.birth_year && `Born ${p.birth_year}`, p.phone].filter(Boolean).join(", ");
-  document.getElementById("chart").replaceChildren(
-    h("div", { class: "drop-overlay", "aria-hidden": "true" }, h("p", {}, `Drop the X-ray to add it to ${p.name}'s chart`)),
-    h("div", { class: "chart-head" },
-      h("div", {}, h("h1", {}, p.name), facts && h("p", { class: "facts" }, facts)),
-      h("div", { class: "actions" }, fileInput,
-        h("span", { class: "hint drop-hint" }, "or drop a file here"),
-        h("button", { class: "btn", id: "upload-btn", onclick: () => fileInput.click() }, "Upload X-ray"))),
-    h("div", { class: "visits", id: "visits" }),
-    h("div", { id: "study" }));
+  const cell = (label, value) => h("div", { class: "cell" }, h("span", { class: "cap" }, label), h("span", { class: "value num" }, value || "Not recorded"));
+  document.getElementById("sheet").replaceChildren(h("article", { class: "record" },
+    h("header", { class: "record-head" },
+      withTip(h("button", { class: "toggle-index", id: "index-toggle", "aria-label": "Show the patient file", onclick: toggleIndex }, icon("panel")), "Patient file  ( [ )"),
+      h("div", { class: "cell" }, h("span", { class: "cap" }, "Patient"), h("h1", { class: "name" }, p.name)),
+      cell("Born", p.birth_year), cell("Phone", p.phone), cell("Record no.", recordNo(p.id)),
+      h("div", { class: "actions" }, h("div", { class: "visits", id: "visits", role: "tablist", "aria-label": "X-rays by date" }), fileInput,
+        h("button", { class: "btn btn-sm", id: "upload-btn", onclick: () => fileInput.click() }, icon("upload"), "Upload X-ray"))),
+    h("div", { id: "study" })));
+  applyIndex();
   renderVisits();
   if (p.studies.length) openStudy(p.studies[0].id);
-  else document.getElementById("study").replaceChildren(h("div", { class: "empty" },
-    h("h2", {}, "No X-rays yet"),
-    h("p", { class: "muted" }, "Upload or drop a panoramic X-ray. Teeth are numbered and possible problems are marked for you to confirm or reject.")));
+  else document.getElementById("study").replaceChildren(blank("No X-rays on file",
+    "Upload a panoramic X-ray, or drop the file anywhere on this page. The teeth are numbered and possible problems are charted for you to confirm or reject.",
+    h("button", { class: "btn", onclick: () => fileInput.click() }, icon("upload"), "Upload X-ray")));
 }
 
-function wireDrop(zone) {
-  let depth = 0;
-  const has = (e) => state.patient && [...(e.dataTransfer?.types || [])].includes("Files");
-  zone.addEventListener("dragenter", (e) => { if (has(e)) { depth++; zone.classList.add("dropping"); } });
-  zone.addEventListener("dragover", (e) => { if (has(e)) e.preventDefault(); });
-  zone.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; zone.classList.remove("dropping"); } });
-  zone.addEventListener("drop", (e) => {
-    if (!has(e)) return;
-    e.preventDefault();
-    depth = 0;
-    zone.classList.remove("dropping");
-    const file = e.dataTransfer.files[0];
-    if (file) uploadXray(file);
-  });
-}
+// drop an X-ray file anywhere on the page while a record is open
+let dragDepth = 0;
+const hasFile = (e) => state.view === "patients" && state.patient?.name && [...(e.dataTransfer?.types || [])].includes("Files");
+document.addEventListener("dragenter", (e) => { if (hasFile(e)) { dragDepth++; document.body.classList.add("dropping"); } });
+document.addEventListener("dragover", (e) => { if (hasFile(e)) e.preventDefault(); });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dropping"); } });
+document.addEventListener("drop", (e) => {
+  if (!hasFile(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  document.body.classList.remove("dropping");
+  if (e.dataTransfer.files[0]) uploadXray(e.dataTransfer.files[0]);
+});
 
 function renderVisits() {
   const v = document.getElementById("visits");
-  v.replaceChildren(...state.patient.studies.map((s) => h("button", {
-    "aria-current": state.study?.id === s.id ? "true" : false, onclick: () => openStudy(s.id),
+  if (!v) return;
+  v.hidden = !state.patient.studies.length;
+  v.replaceChildren(...state.patient.studies.slice(0, 4).map((s) => h("button", {
+    role: "tab", "aria-selected": state.study?.id === s.id ? "true" : "false", "aria-current": state.study?.id === s.id ? "true" : false,
+    onclick: () => openStudy(s.id),
   }, fmtDate(s.created_at))));
 }
 
@@ -284,13 +388,13 @@ async function uploadXray(file) {
     state.fresh = true;
     showStudy(study);
     const n = study.findings.length;
-    toast(n ? `${study.teeth.length} teeth numbered, ${n} finding${n > 1 ? "s" : ""} to review` : `${study.teeth.length} teeth numbered, nothing flagged`);
+    toast(n ? `${study.teeth.length} teeth numbered, ${n} finding${n > 1 ? "s" : ""} charted for review` : `${study.teeth.length} teeth numbered, nothing flagged`);
   } catch (e) {
     stop();
     if (previous) showStudy(previous); else openPatient(state.patient.id);
     toast(e.message, { tone: "error" });
   } finally {
-    busy(btn, false, "Upload X-ray");
+    busy(btn, false, "Upload X-ray", "upload");
   }
 }
 
@@ -300,12 +404,13 @@ function showReading(file) {
   const elapsed = h("span", { class: "num" }, "0 s");
   const t0 = Date.now();
   const timer = setInterval(() => { elapsed.textContent = `${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
-  document.getElementById("study").replaceChildren(
-    h("div", { class: "film reading", "aria-busy": "true" },
-      h("div", { class: "film-frame" },
-        h("img", { src: url, alt: "" }),
-        h("div", { class: "sweep", "aria-hidden": "true" }),
-        h("p", { class: "reading-status", role: "status" }, "Numbering teeth and looking for findings ", elapsed))));
+  document.getElementById("study").replaceChildren(h("div", { class: "record-body" },
+    h("section", { class: "film-col reading", "aria-busy": "true" },
+      h("div", { class: "col-title" }, h("h2", {}, "Panoramic X-ray")),
+      h("div", { class: "film-mount" }, h("div", { class: "film-frame" }, h("img", { src: url, alt: "" }), h("div", { class: "sweep", "aria-hidden": "true" }))),
+      h("p", { class: "reading-status", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), "Numbering teeth and charting findings, ", elapsed)),
+    h("section", { class: "findings-col" }, h("div", { class: "col-title" }, h("h2", {}, "Findings")),
+      h("div", { style: "display:grid;gap:0.4rem;padding:0 1rem" }, [1, 2, 3, 4, 5].map(() => h("div", { class: "skeleton" }))))));
   return () => { clearInterval(timer); URL.revokeObjectURL(url); };
 }
 
@@ -315,7 +420,7 @@ async function openStudy(id) {
   } catch (e) { toast(e.message, { tone: "error" }); }
 }
 
-// ---------------------------------------------------------------- one X-ray: lightbox, tooth chart, findings, report
+// ---------------------------------------------------------------- one X-ray: film, findings, chart, patient copy
 
 function showStudy(study) {
   state.study = study;
@@ -323,48 +428,55 @@ function showStudy(study) {
   state.activeFinding = null;
   state.zoom = { s: 1, x: 0, y: 0 };
   renderVisits();
-  const toggle = (key, label) => h("label", {},
-    h("input", { type: "checkbox", checked: state[key], onchange: (e) => { state[key] = e.target.checked; drawOverlay(); } }), label);
-  const slider = (key, label) => h("label", {}, label,
-    h("input", { type: "range", min: "50", max: "180", value: String(state.look[key]), "aria-label": label,
-      oninput: (e) => { state.look[key] = Number(e.target.value); applyLook(); } }));
+
   const img = h("img", { src: `/api/images/${study.image_file}`, alt: `Panoramic X-ray of ${state.patient.name}`, draggable: "false" });
   // Only the image is scaled; the overlay's viewBox follows it, so outlines and labels stay sharp at any zoom
   const frame = h("div", { class: "film-frame", id: "film-frame" }, img,
     h("svg", { id: "overlay", viewBox: `0 0 ${study.width} ${study.height}`, preserveAspectRatio: "none", "aria-hidden": "true" }));
   wireZoom(frame);
+  const check = (key, label) => h("label", {}, h("input", { type: "checkbox", class: "box", checked: state[key],
+    onchange: (e) => { state[key] = e.target.checked; drawOverlay(); } }), label);
+  const slider = (key, label) => h("label", {}, label, h("input", { type: "range", min: "50", max: "180", value: String(state.look[key]),
+    "aria-label": label, oninput: (e) => { state.look[key] = Number(e.target.value); applyLook(); } }));
+  const tool = (iconName, label, fn) => withTip(h("button", { class: "tool", "aria-label": label, onclick: fn }, icon(iconName)), label);
+
   document.getElementById("study").replaceChildren(
-    h("div", { class: "film" },
-      h("div", { class: "film-tools" },
-        h("div", { class: "tool-group" }, toggle("showFindings", "Findings"), toggle("showTeeth", "Tooth numbers")),
-        h("div", { class: "tool-group" }, slider("brightness", "Brightness"), slider("contrast", "Contrast"),
-          h("label", {}, h("input", { type: "checkbox", checked: state.look.invert, onchange: (e) => { state.look.invert = e.target.checked; applyLook(); } }), "Invert")),
-        h("div", { class: "tool-group zoom-tools" },
-          h("button", { class: "icon-btn", "aria-label": "Zoom out", onclick: () => zoomBy(1 / 1.5) }, "−"),
-          h("span", { class: "num", id: "zoom-level" }, "100%"),
-          h("button", { class: "icon-btn", "aria-label": "Zoom in", onclick: () => zoomBy(1.5) }, "+"),
-          h("button", { class: "btn btn-small film-btn", onclick: fit }, "Fit"))),
-      frame),
-    h("div", { class: "split" },
-      h("div", { class: "panel odontogram" },
-        h("div", { class: "panel-head" }, h("h2", {}, "Tooth chart"), h("span", { class: "hint" }, "Select a tooth to zoom to it")),
-        h("div", { id: "odontogram" }), legend()),
-      h("div", { class: "panel" },
-        h("div", { class: "panel-head" }, h("h2", {}, "Findings to review"), h("span", { class: "hint num", id: "review-progress" })),
-        h("div", { class: "progress", "aria-hidden": "true" }, h("span", { id: "progress-bar" })),
-        h("div", { id: "findings" }),
-        h("p", { class: "hint keys" }, h("kbd", {}, "J"), " ", h("kbd", {}, "K"), " move, ",
-          h("kbd", {}, "C"), " confirm, ", h("kbd", {}, "X"), " reject, ", h("kbd", {}, "F"), " zoom"))),
-    h("div", { class: "panel printable", id: "report-panel" }));
+    h("div", { class: "record-body" },
+      h("section", { class: "film-col", "aria-label": "X-ray" },
+        h("div", { class: "col-title" }, h("h2", {}, "Panoramic X-ray"), h("span", { class: "hint" }, "Scroll to zoom, drag to move, double-click to fit")),
+        h("div", { class: "film-mount" }, frame),
+        h("div", { class: "film-tools" },
+          h("div", { class: "group" }, check("showFindings", "Findings"), h("span", { style: "width:0.6rem" }), check("showTeeth", "Tooth numbers")),
+          h("span", { class: "sep" }),
+          h("div", { class: "group" }, tool("minus", "Zoom out", () => zoomBy(1 / 1.5)), h("span", { class: "zoom-level num", id: "zoom-level" }, "100%"),
+            tool("plus", "Zoom in", () => zoomBy(1.5)), tool("fit", "Fit  (0)", fit)),
+          h("span", { class: "sep" }),
+          h("div", { class: "group" }, slider("brightness", "Light"), slider("contrast", "Contrast"),
+            h("label", {}, h("input", { type: "checkbox", class: "box", checked: state.look.invert, onchange: (e) => { state.look.invert = e.target.checked; applyLook(); } }), "Invert")))),
+      h("section", { class: "findings-col", "aria-label": "Findings" },
+        h("div", { class: "col-title" }, h("h2", {}, "Findings"), h("span", { class: "hint" }, "Suggested by the AI, decided by you")),
+        h("table", { class: "chart-table" },
+          h("thead", {}, h("tr", {}, h("th", {}, h("span", { class: "cap" }, "Tooth")), h("th", {}, h("span", { class: "cap" }, "Finding")),
+            h("th", {}, h("span", { class: "cap" }, "AI")), h("th", {}, h("span", { class: "cap" }, "Confirmed?")))),
+          h("tbody", { id: "findings" })),
+        h("div", { class: "review-meta" },
+          h("span", { class: "num", id: "review-progress" }),
+          h("div", { class: "progress", "aria-hidden": "true" }, h("span", { id: "progress-bar" })),
+          h("span", { class: "keys" }, h("kbd", {}, "J"), h("kbd", {}, "K"), "move", h("kbd", {}, "C"), "yes", h("kbd", {}, "X"), "no")))),
+    h("section", { class: "chart-section", "aria-label": "Tooth chart" },
+      h("div", { class: "col-title" }, h("h2", {}, "Tooth chart"), h("span", { class: "hint" }, "FDI numbering, patient's right on the left. Select a tooth to find it on the film.")),
+      h("div", { class: "odontogram", id: "odontogram" }),
+      h("ul", { class: "key" },
+        h("li", { class: "ink-red" }, h("span", { class: "sw fill" }), h("span", {}, "Needs treatment, confirmed")),
+        h("li", { class: "ink-blue" }, h("span", { class: "sw fill" }), h("span", {}, "Existing work (root canal)")),
+        h("li", { class: "ink-red" }, h("span", { class: "sw" }), h("span", {}, "Suggested, not yet confirmed")),
+        h("li", { class: "ink-missing" }, h("span", { class: "sw dash" }), h("span", {}, "Not seen on this X-ray")),
+        h("li", {}, h("span", { class: "abbr" }, "C PA Fx RR"), h("span", {}, "Caries, periapical lesion, fracture, retained root")),
+        h("li", {}, h("span", { class: "abbr" }, "Imp RCT M"), h("span", {}, "Impacted, root canal treated, missing")))),
+    h("div", { class: "slip-wrap" }, h("section", { class: "slip printable", id: "report-panel" })));
   applyLook();
   redraw();
   if (state.fresh) setTimeout(() => { state.fresh = false; }, 1600);
-}
-
-function legend() {
-  return h("ul", { class: "legend" }, Object.entries(FINDING_WORDS).map(([k, w]) =>
-    h("li", {}, h("span", { class: "swatch", style: `background:${FINDING_COLORS[k]}` }), w)),
-    h("li", {}, h("span", { class: "swatch swatch-unseen" }), "Not seen on X-ray"));
 }
 
 function redraw() {
@@ -375,9 +487,9 @@ function redraw() {
 }
 
 const live = (f) => f.status !== "rejected";
-const PRIORITY = Object.keys(FINDING_COLORS); // listed most serious first: the chart colours a tooth by its worst finding
 const ordered = () => [...state.study.findings].sort((a, b) => (a.fdi ?? 99) - (b.fdi ?? 99) || a.id - b.id);
 const findingById = (id) => state.study.findings.find((f) => f.id === id);
+const WORDS = (label) => FINDING_WORDS[label] || label;
 
 function applyLook() {
   const img = document.querySelector("#film-frame img");
@@ -395,23 +507,22 @@ function drawOverlay() {
   if (state.showTeeth) for (const t of s.teeth) {
     const dim = sel && sel !== t.fdi ? " dim" : "";
     nodes.push(h("rect", { x: t.box[0] * W, y: t.box[1] * H, width: (t.box[2] - t.box[0]) * W, height: (t.box[3] - t.box[1]) * H, class: `tooth-box${dim}` }),
-      h("text", { "data-kind": "tooth", "data-bx": t.box[0] * W, "data-by": t.box[1] * H, class: dim.trim(), style: `fill:#dbe6e2;${label}` }, t.fdi));
+      h("text", { "data-kind": "tooth", "data-bx": t.box[0] * W, "data-by": t.box[1] * H, class: dim.trim(), style: `fill:#e1ebe8;${label}` }, t.fdi));
   }
   if (state.showFindings) for (const f of s.findings) {
     const isLit = active != null ? f.id === active : sel ? f.fdi === sel : false;
     const dim = (active != null || sel) && !isLit ? " dim" : "";
-    const color = FINDING_COLORS[f.label];
-    const rect = h("rect", {
+    const color = FILM_INK[INK[f.label] || "red"];
+    nodes.push(h("rect", {
       x: f.box[0] * W, y: f.box[1] * H, width: (f.box[2] - f.box[0]) * W, height: (f.box[3] - f.box[1]) * H,
       class: `finding-box ${f.status}${dim}${isLit ? " lit" : ""}${state.fresh ? " enter" : ""}`, "data-id": f.id,
       style: `stroke:${color}${state.fresh ? `;animation-delay:${(0.15 + f.box[0] * 0.9).toFixed(2)}s` : ""}`,
       onmouseenter: () => linkHover(f.id, true), onmouseleave: () => linkHover(f.id, false),
       onclick: () => { if (!drag.moved) setActive(f.id); },
-    });
-    nodes.push(rect);
+    }));
     if (live(f)) nodes.push(h("text", { "data-kind": "finding", "data-bx": f.box[0] * W, "data-by": f.box[1] * H, class: `${dim.trim()}${state.fresh ? " enter-text" : ""}`,
       style: `fill:${color};${label}${state.fresh ? `;animation-delay:${(0.3 + f.box[0] * 0.9).toFixed(2)}s` : ""}` },
-      isLit ? `${f.fdi ?? "?"} ${FINDING_WORDS[f.label] || f.label}` : `${f.fdi ?? "?"}`));
+      `${f.fdi ?? ""} ${isLit ? WORDS(f.label) : ABBR[f.label] || ""}`.trim()));
   }
   svg.replaceChildren(...nodes);
   positionLabels();
@@ -422,17 +533,17 @@ function positionLabels() {
   const svg = document.getElementById("overlay");
   if (!svg) return;
   const W = state.study.width, z = state.zoom.s;
-  svg.style.setProperty("--fs", `${W / 75 / z}px`);
-  svg.style.setProperty("--sw", `${W / 300 / z}px`);
+  svg.style.setProperty("--fs", `${W / 58 / z}px`);
+  svg.style.setProperty("--sw", `${W / 280 / z}px`);
   for (const t of svg.querySelectorAll("text")) {
     const bx = Number(t.dataset.bx), by = Number(t.dataset.by);
     const tooth = t.dataset.kind === "tooth";
     t.setAttribute("x", tooth ? bx + W / 300 / z : bx);
-    t.setAttribute("y", tooth ? by + W / 70 / z : by - W / 250 / z);
+    t.setAttribute("y", tooth ? by + W / 60 / z : by - W / 250 / z);
   }
 }
 
-// Hovering a row lights its box on the X-ray and the other way round
+// Hovering a row lights its box on the film, and the other way round
 function linkHover(id, on) {
   document.querySelectorAll(`[data-id="${id}"]`).forEach((el) => el.classList.toggle("hover", on));
 }
@@ -495,7 +606,7 @@ function focusBox(b) {
   const s = clamp(Math.min(0.3 / (b[2] - b[0]), 0.5 / (b[3] - b[1])), 1, 5);
   zoomTo({ s, x: r.width / 2 - ((b[0] + b[2]) / 2) * r.width * s, y: r.height / 2 - ((b[1] + b[3]) / 2) * r.height * s });
 }
-addEventListener("resize", () => { if (document.getElementById("film-frame")) zoomTo(state.zoom, false); });
+addEventListener("resize", () => { if (document.getElementById("film-frame") && state.study) zoomTo(state.zoom, false); });
 
 function wireZoom(frame) {
   frame.addEventListener("wheel", (e) => {
@@ -557,6 +668,7 @@ function selectTooth(fdi, fromKeyboard = false) {
   if (off) fit(); else if (first) focusBox(first.box); else if (tooth) focusBox(tooth.box); else drawOverlay();
   drawOdontogram();
   drawFindings();
+  document.getElementById("film-frame")?.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
   if (fromKeyboard) document.querySelector(`.tooth[data-fdi="${fdi}"]`)?.focus();
 }
 
@@ -571,14 +683,13 @@ function step(dir) {
 function reviewActive(status) {
   if (state.activeFinding == null) {
     const first = ordered().find((f) => f.status === "pending") || ordered()[0];
-    if (!first) return;
-    return setActive(first.id);
+    if (first) setActive(first.id);
+    return;
   }
-  const id = state.activeFinding;
-  review(id, status, { advance: status !== "pending" });
+  review(state.activeFinding, status, { advance: status !== "pending" });
 }
 
-// ---------------------------------------------------------------- tooth chart
+// ---------------------------------------------------------------- printed tooth chart
 
 // Tooth outlines are drawn upper-arch style (roots up), lower arch is the same shape flipped.
 function toothPath(w, n) {
@@ -603,13 +714,11 @@ function drawOdontogram() {
   const byTooth = {};
   for (const f of s.findings.filter(live)) (byTooth[f.fdi] ||= []).push(f);
   const side = Object.values(WIDTH).reduce((a, b) => a + b + GAP, 0);
-  const PAD = 38; // room for the Right / Left markers beside the arches
+  const PAD = 30;
   const mid = PAD + side + 7, total = mid + 7 + side + PAD;
   const svg = h("svg", { viewBox: `0 0 ${total} 214`, role: "group", "aria-label": "Tooth chart, patient's right on the left" });
-  svg.append(h("line", { class: "midline", x1: mid, y1: 4, x2: mid, y2: 210 }),
-    h("text", { class: "side", x: PAD - 8, y: 114, "text-anchor": "end" }, "Right"),
-    h("text", { class: "side", x: total - PAD + 8, y: 114 }, "Left"));
-
+  svg.append(h("line", { class: "midline", x1: mid, y1: 2, x2: mid, y2: 212 }), h("line", { class: "occlusal", x1: PAD - 10, y1: 110, x2: total - PAD + 10, y2: 110 }),
+    h("text", { class: "side", x: 4, y: 106 }, "R"), h("text", { class: "side", x: total - 4, y: 106, "text-anchor": "end" }, "L"));
   const place = (q, n) => { // x of tooth n in quadrant q; patient's right is drawn on the viewer's left
     let off = 0;
     for (let i = 1; i < n; i++) off += WIDTH[i] + GAP;
@@ -619,23 +728,19 @@ function drawOdontogram() {
     const fdi = q * 10 + n, w = WIDTH[n], x = place(q, n), upper = q <= 2;
     const fs = (byTooth[fdi] || []).sort((a, b) => PRIORITY.indexOf(a.label) - PRIORITY.indexOf(b.label));
     const top = fs[0];
-    const shape = h("path", { d: toothPath(w, n),
-      transform: upper ? `translate(${x},8)` : `translate(${x},206) scale(1,-1)`,
-      style: top ? `fill:${FINDING_COLORS[top.label]};fill-opacity:${top.status === "confirmed" ? 1 : 0.45}` : false });
-    const label = h("text", { x: x + w / 2, y: upper ? 96 : 124 }, fdi);
-    const names = fs.map((f) => FINDING_WORDS[f.label]);
-    const lines = [`Tooth ${fdi}, ${toothWords(fdi)}`, ...(names.length ? names : [seen.has(fdi) ? "No findings" : "Not seen on X-ray"])];
-    const g = h("g", {
+    const ink = top ? CHART_INK[INK[top.label] || "red"] : null;
+    const style = top ? (top.status === "confirmed" ? `fill:${ink};stroke:${ink}` : `fill:color-mix(in srgb, ${ink} 16%, var(--paper));stroke:${ink};stroke-width:1.6`) : false;
+    const shape = h("path", { d: toothPath(w, n), transform: upper ? `translate(${x},8)` : `translate(${x},206) scale(1,-1)`, style });
+    const label = h("text", { x: x + w / 2, y: upper ? 96 : 128 }, fdi);
+    const names = fs.map((f) => `${WORDS(f.label)}${f.status === "confirmed" ? ", confirmed" : ""}`);
+    const lines = [`${fdi}, ${toothWords(fdi)}`, ...(names.length ? names : [seen.has(fdi) ? "Nothing charted" : "Not seen on this X-ray"])];
+    svg.append(h("g", {
       class: `tooth${seen.has(fdi) || fs.length ? "" : " unseen"}${state.selectedTooth === fdi ? " selected" : ""}`,
-      tabindex: "0", role: "button", "data-fdi": fdi, "aria-pressed": state.selectedTooth === fdi ? "true" : "false",
-      "aria-label": lines.join(", "),
+      tabindex: "0", role: "button", "data-fdi": fdi, "aria-pressed": state.selectedTooth === fdi ? "true" : "false", "aria-label": lines.join(", "),
       onclick: () => selectTooth(fdi),
       onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); selectTooth(fdi, true); } },
-      onmouseenter: (e) => showTip(lines, e.clientX, e.clientY),
-      onmousemove: (e) => showTip(lines, e.clientX, e.clientY),
-      onmouseleave: hideTip,
-    }, shape, label);
-    svg.append(g);
+      onmouseenter: (e) => showTip(lines, e.clientX, e.clientY), onmousemove: (e) => showTip(lines, e.clientX, e.clientY), onmouseleave: hideTip,
+    }, shape, label));
   }
   document.getElementById("odontogram").replaceChildren(svg);
 }
@@ -644,44 +749,40 @@ function drawOdontogram() {
 
 function drawFindings() {
   const s = state.study;
-  const box = document.getElementById("findings");
+  const body = document.getElementById("findings");
   const done = s.findings.filter((f) => f.status !== "pending").length;
-  document.getElementById("review-progress").textContent = s.findings.length ? `${done} of ${s.findings.length} reviewed` : "";
+  document.getElementById("review-progress").textContent = s.findings.length ? `${done} of ${s.findings.length} decided` : "";
   document.getElementById("progress-bar").style.width = s.findings.length ? `${(100 * done) / s.findings.length}%` : "0";
   if (!s.findings.length) {
-    box.replaceChildren(h("p", { class: "muted" }, "Nothing was flagged on this X-ray. Check it yourself before telling the patient it's clear."));
+    body.replaceChildren(h("tr", {}, h("td", { colspan: "4", class: "report-note" }, "Nothing was flagged on this X-ray. Read it yourself before telling the patient it's clear.")));
     return;
   }
-  const rows = ordered().map((f) => {
-    const btn = (status, cls, text) => h("button", { class: cls, "aria-pressed": f.status === status ? "true" : "false",
-      onclick: (e) => { e.stopPropagation(); review(f.id, f.status === status ? "pending" : status); } }, text);
-    const isActive = state.activeFinding === f.id;
-    const inTooth = state.activeFinding == null && state.selectedTooth && f.fdi === state.selectedTooth;
+  body.replaceChildren(...ordered().map((f) => {
+    const word = WORDS(f.label), ink = INK[f.label] || "red";
+    const decide = (status, cls, text) => h("button", { class: cls, "aria-label": `${text === "Yes" ? "Confirm" : "Reject"} ${word}${f.fdi ? ` on tooth ${f.fdi}` : ""}`,
+      "aria-pressed": f.status === status ? "true" : "false",
+      onclick: (e) => { e.stopPropagation(); review(f.id, f.status === status ? "pending" : status); } }, h("span", { class: "mark", "aria-hidden": "true" }), text);
+    const isActive = state.activeFinding === f.id || (state.activeFinding == null && state.selectedTooth && f.fdi === state.selectedTooth);
     return h("tr", {
-      class: `${f.status}${isActive || inTooth ? " active" : ""}`, "data-id": f.id,
+      class: `${f.status}${isActive ? " active" : ""}`, "data-id": f.id,
       onclick: () => setActive(f.id, { zoom: true, scroll: false }),
       onmouseenter: () => linkHover(f.id, true), onmouseleave: () => linkHover(f.id, false),
     },
-      h("td", { class: "num" }, h("span", { class: "tooth-chip" }, f.fdi ?? "?")),
-      h("td", {}, h("span", { class: "finding-name" },
-        h("span", { class: "swatch", style: `background:${FINDING_COLORS[f.label]}` }), FINDING_WORDS[f.label] || f.label)),
-      h("td", { class: "num" }, h("span", { class: "conf" },
-        h("span", { class: "conf-bar", "aria-hidden": "true" }, h("span", { style: `width:${Math.round(f.conf * 100)}%` })),
-        h("span", { class: "muted" }, `${Math.round(f.conf * 100)}%`))),
-      h("td", {}, h("div", { class: "review" }, btn("confirmed", "yes", "Confirm"), btn("rejected", "no", "Reject"))));
-  });
-  box.replaceChildren(h("table", {},
-    h("thead", {}, h("tr", {}, h("th", {}, "Tooth"), h("th", {}, "Finding"), h("th", {}, "Confidence"), h("th", {}, h("span", { class: "sr-only" }, "Review")))),
-    h("tbody", {}, rows)));
+      h("td", {}, h("span", { class: `tooth-no num ink-${ink}` }, f.fdi ?? "?")),
+      h("td", {}, h("span", { class: "f-name" }, h("span", { class: `abbr ink-${ink}` }, ABBR[f.label]), word),
+        h("span", { class: "f-where" }, f.fdi ? cap(toothWords(f.fdi)) : "Not linked to a tooth")),
+      h("td", { class: "pct num", title: "How sure the AI is" }, `${Math.round(f.conf * 100)}%`),
+      h("td", {}, h("div", { class: "decide" }, decide("confirmed", "yes", "Yes"), decide("rejected", "no", "No"))));
+  }));
 }
 
-const VERB = { confirmed: "Confirmed", rejected: "Rejected", pending: "Undid" };
+const VERB = { confirmed: "Confirmed", rejected: "Rejected", pending: "Cleared the decision on" };
 
 async function review(fid, status, { advance = false, quiet = false } = {}) {
   const f = findingById(fid);
   const prev = f.status;
   if (prev === status) return;
-  f.status = status; // optimistic: the table reacts instantly, the server catches up
+  f.status = status; // optimistic: the chart reacts instantly, the server catches up
   if (advance) {
     const next = ordered().find((x) => x.status === "pending" && x.id !== fid);
     if (next) state.activeFinding = next.id;
@@ -699,42 +800,42 @@ async function review(fid, status, { advance = false, quiet = false } = {}) {
     return;
   }
   if (!quiet) {
-    const what = `${FINDING_WORDS[f.label] || f.label}${f.fdi ? ` on ${f.fdi}` : ""}`;
-    toast(`${VERB[status]} ${status === "pending" ? "decision on " : ""}${what}`,
-      status === "pending" ? {} : { action: { label: "Undo", fn: () => review(fid, prev, { quiet: true }) } });
+    const what = `${WORDS(f.label).toLowerCase()}${f.fdi ? ` on ${f.fdi}` : ""}`;
+    toast(`${VERB[status]} ${what}`, status === "pending" ? {} : { action: { label: "Undo", fn: () => review(fid, prev, { quiet: true }) } });
   }
-  if (!state.study.findings.some((x) => x.status === "pending") && status !== "pending") {
-    toast("All findings reviewed. The patient summary is ready.");
-  }
+  if (status !== "pending" && !state.study.findings.some((x) => x.status === "pending")) toast("Every finding is decided. The patient copy is ready to print.");
 }
 
 function drawReport() {
   const s = state.study;
   const pending = s.findings.filter((f) => f.status === "pending").length;
-  const copy = h("button", { class: "btn btn-quiet btn-small", onclick: async () => {
-    try {
-      await navigator.clipboard.writeText(s.report.join("\n\n"));
-      toast("Summary copied");
-    } catch { toast("Copying isn't allowed here. Select the text instead.", { tone: "error" }); }
-  } }, "Copy text");
+  const copy = withTip(h("button", { class: "icon-btn no-print", "aria-label": "Copy the text", onclick: async () => {
+    try { await navigator.clipboard.writeText(s.report.join("\n\n")); toast("Copied the patient copy"); }
+    catch { toast("Copying isn't allowed here. Select the text instead.", { tone: "error" }); }
+  } }, icon("copy")), "Copy text");
+  const printBtn = withTip(h("button", { class: "icon-btn no-print", "aria-label": "Print", onclick: () => print() }, icon("printer")), "Print");
   document.getElementById("report-panel").replaceChildren(
-    h("div", { class: "panel-head" }, h("h2", {}, "Summary for the patient"),
-      h("div", { class: "report-actions" }, copy, h("button", { class: "btn btn-quiet btn-small", onclick: () => print() }, "Print"))),
-    pending ? h("p", { class: "hint" }, `Only confirmed findings appear here. ${pending} still need${pending === 1 ? "s" : ""} your review.`) : null,
+    h("span", { class: "cut", "aria-hidden": "true" }, "Patient copy, tear here"),
+    h("div", { class: "slip-head" }, h("h2", {}, `For ${state.patient.name}`),
+      h("div", { class: "no-print" }, h("span", { class: "hint num" }, `Record No. ${recordNo(state.patient.id)}, ${fmtDate(s.created_at)}  `), copy, printBtn)),
+    pending ? h("p", { class: "report-note no-print" }, `Only confirmed findings are written here. ${pending} still need${pending === 1 ? "s" : ""} your decision.`) : null,
     h("div", { class: "report" }, s.report.map((line) => h("p", {}, line))));
 }
 
 // ---------------------------------------------------------------- keyboard
 
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey || !state.user) return;
-  const typing = e.target.closest?.("input, select, textarea");
+  if (!state.user) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); return openPalette(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (document.querySelector("dialog[open]")) return;
+  if (e.key === "Escape" && document.querySelector(".drawer")) return closeDrawer();
+  const typing = e.target.closest?.("input:not([type=checkbox]):not([type=range]), select, textarea");
   if (e.key === "Escape" && !typing && state.study && (state.activeFinding != null || state.selectedTooth)) return clearSelection();
   if (typing) return;
   if (e.key === "?") return openHelp();
   if (state.view !== "patients") return;
-  if (e.key === "/") { e.preventDefault(); document.querySelector(".roster input[type=search]")?.focus(); return; }
+  if (e.key === "[" && state.patient?.name) { e.preventDefault(); return toggleIndex(); }
   if (!state.study || !document.getElementById("film-frame")) return;
   const actions = {
     j: () => step(1), k: () => step(-1),
@@ -746,7 +847,7 @@ document.addEventListener("keydown", (e) => {
   if (act) { e.preventDefault(); act(); }
 });
 
-// ---------------------------------------------------------------- patient requests
+// ---------------------------------------------------------------- requests log
 
 const URGENCY_WORDS = { emergency: "Emergency", urgent: "Today", soon: "This week", routine: "Routine" };
 const STATUS_WORDS = { new: "New", contacted: "Called", booked: "Booked", closed: "Closed" };
@@ -760,13 +861,11 @@ function ago(unix) {
 }
 
 async function renderQueue() {
-  const view = document.getElementById("view");
-  view.replaceChildren(h("section", { class: "queue" },
-    h("div", {}, h("h1", {}, "Patient requests"),
-      h("p", { class: "muted" }, "Call each patient back, then mark the request as booked or closed.")),
-    h("div", { class: "chips", role: "group", "aria-label": "Filter by urgency", id: "chips" }),
-    h("div", { id: "queue-body" }, [1, 2, 3].map(() => h("div", { class: "skeleton skeleton-row", "aria-hidden": "true" }))),
-    h("dialog", { id: "photo-dialog", "aria-label": "Patient photo" })));
+  document.getElementById("view").replaceChildren(h("div", { class: "log-wrap" }, h("section", { class: "log" },
+    h("div", { class: "log-head" },
+      h("div", {}, h("h1", {}, "Patient requests"), h("p", {}, "Sent from the clinic's public page, most urgent first. Call each patient back, then file the request.")),
+      h("div", { class: "filters", role: "tablist", "aria-label": "Filter by urgency", id: "chips" })),
+    h("div", { id: "queue-body" }, h("div", { style: "display:grid;gap:0.4rem;padding:1rem" }, [1, 2, 3].map(() => h("div", { class: "skeleton" })))))));
   await refreshNewCount();
   renderQueueBody();
 }
@@ -779,66 +878,81 @@ function renderQueueBody() {
   const counts = { all: q.length };
   for (const t of q) counts[t.urgency] = (counts[t.urgency] || 0) + 1;
   chips.replaceChildren(...["all", "emergency", "urgent", "soon", "routine"].map((k) => h("button", {
-    class: "chip", "aria-pressed": state.queueFilter === k ? "true" : "false", "data-level": k,
-    onclick: () => { state.queueFilter = k; renderQueueBody(); },
-  }, k === "all" ? "All" : URGENCY_WORDS[k], h("span", { class: "num chip-count" }, counts[k] || 0))));
+    role: "tab", "aria-selected": state.queueFilter === k ? "true" : "false", onclick: () => { state.queueFilter = k; renderQueueBody(); },
+  }, k === "all" ? "All" : URGENCY_WORDS[k], h("span", { class: "num" }, counts[k] || 0))));
   const shown = state.queueFilter === "all" ? q : q.filter((t) => t.urgency === state.queueFilter);
-  body.replaceChildren(!shown.length
-    ? h("div", { class: "empty" }, h("h2", {}, q.length ? "Nothing in this group" : "No open requests"),
-        h("p", { class: "muted" }, q.length ? "Choose another filter to see the other requests."
-          : "Requests that patients send from the clinic's public page appear here, most urgent first."))
-    : h("table", {},
-        h("thead", {}, h("tr", {}, ["How soon", "Patient", "Why", "Photo", "Received", "Status"].map((t) => h("th", {}, t)))),
-        h("tbody", {}, shown.map(queueRow))));
+  if (!shown.length) {
+    body.replaceChildren(blank(q.length ? "Nothing in this group" : "No open requests",
+      q.length ? "Choose another filter to see the other requests." : "Requests that patients send from the clinic's public page are logged here."));
+    return;
+  }
+  body.replaceChildren(h("table", { class: "log-table" },
+    h("thead", {}, h("tr", {}, ["How soon", "Patient", "Reason", "Photo", "Received", "Status"].map((t, i) => h("th", { class: i === 2 ? "why" : i === 3 ? "ph" : "" }, h("span", { class: "cap" }, t))))),
+    h("tbody", {}, shown.map((t) => h("tr", { "data-level": t.urgency, "data-id": `req-${t.id}`, tabindex: "0",
+      "aria-label": `${t.name}, ${URGENCY_WORDS[t.urgency]}, ${STATUS_WORDS[t.status]}`,
+      onclick: () => openDrawer(t), onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openDrawer(t); } } },
+      h("td", {}, h("span", { class: "urg" }, URGENCY_WORDS[t.urgency])),
+      h("td", {}, h("span", { class: "who-name" }, t.name), h("span", { class: "hint num" }, t.phone)),
+      h("td", { class: "why" }, t.reasons.join(", ")),
+      h("td", { class: "ph" }, t.image_file ? h("img", { class: "log-thumb", src: `/api/images/${t.image_file}`, alt: "", loading: "lazy" }) : h("span", { class: "hint" }, "None")),
+      h("td", { class: "hint" }, h("time", { datetime: new Date(t.created_at * 1000).toISOString(), title: fmtTime(t.created_at) }, ago(t.created_at))),
+      h("td", {}, h("span", { class: "status-tag" }, STATUS_WORDS[t.status])))))));
 }
 
-async function setRequestStatus(t, status, row, { quiet = false } = {}) {
+function closeDrawer() {
+  const d = document.querySelector(".drawer");
+  if (!d) return;
+  document.querySelector(".scrim")?.remove();
+  d.classList.add("out");
+  setTimeout(() => d.remove(), reduceMotion ? 0 : 200);
+}
+
+function openDrawer(t) {
+  closeDrawer();
+  const sym = t.symptoms || {};
+  const flags = [sym.fever && "fever", sym.trauma && "broken or knocked-out tooth", sym.bleeding && "bleeding that won't stop", sym.breathing && "trouble breathing or swallowing"].filter(Boolean);
+  const kinds = [...new Set(t.findings.map((f) => f.plain))];
+  const statusBtn = (status, label) => h("button", { class: "btn btn-line", disabled: t.status === status, onclick: () => setRequestStatus(t, status) }, label);
+  const cell = (label, ...content) => h("div", { class: "cell" }, h("span", { class: "cap" }, label), ...content);
+  const drawer = h("aside", { class: "drawer", role: "dialog", "aria-modal": "true", "aria-labelledby": "drawer-title" },
+    h("div", { class: "drawer-head", "data-level": t.urgency },
+      h("div", {}, h("h1", { id: "drawer-title" }, t.name), h("span", { class: "urg" }, URGENCY_WORDS[t.urgency]), h("span", { class: "hint" }, `, ${STATUS_WORDS[t.status].toLowerCase()}`)),
+      h("button", { class: "icon-btn", "aria-label": "Close", onclick: closeDrawer }, icon("x"))),
+    h("div", { class: "drawer-body" },
+      cell("Phone", h("a", { href: `tel:${t.phone}`, class: "num" }, t.phone)),
+      cell("Received", h("span", {}, `${fmtTime(t.created_at)}, ${ago(t.created_at).toLowerCase()}`)),
+      cell("Why this urgency", h("ul", { class: "reasons" }, t.reasons.map((r) => h("li", {}, r)))),
+      cell("What they told us", h("span", {}, cap([`pain ${sym.pain ?? 0} out of 10`, sym.swelling === "face" ? "face or jaw swollen" : sym.swelling === "gum" ? "gums swollen" : "no swelling", ...flags].join(", ")))),
+      t.image_file ? cell("Photo",
+        h("div", { class: "photo-check" }, h("img", { src: `/api/images/${t.image_file}`, alt: `Photo from ${t.name}` }), photoOverlay(t.findings)),
+        kinds.length ? h("ul", { class: "legend" }, kinds.map((k) => h("li", {}, h("span", { class: "swatch", style: `background:${PHOTO_COLORS[k]}` }), k)))
+          : h("span", { class: "hint" }, "The photo check found nothing, or it hasn't run.")) : null),
+    h("div", { class: "drawer-foot" },
+      h("a", { class: "btn", href: `tel:${t.phone}` }, icon("phone"), `Call ${t.name.split(" ")[0]}`),
+      h("div", { class: "row" }, statusBtn("contacted", "Mark as called"), statusBtn("booked", "Mark as booked")),
+      h("button", { class: "btn btn-text", disabled: t.status === "closed", onclick: () => setRequestStatus(t, "closed") }, "Close the request")));
+  document.body.append(h("div", { class: "scrim", onclick: closeDrawer }), drawer);
+  drawer.querySelector(".icon-btn").focus();
+}
+
+async function setRequestStatus(t, status, { quiet = false } = {}) {
   const prev = t.status;
   try {
     await api(`/api/triage/${t.id}`, { method: "PATCH", json: { status } });
   } catch (ex) {
     toast(ex.message, { tone: "error" });
-    return renderQueueBody();
+    return;
   }
   t.status = status;
-  const leaves = status === "booked" || status === "closed";
-  if (leaves && row) {
+  closeDrawer();
+  const row = document.querySelector(`[data-id="req-${t.id}"]`);
+  if ((status === "booked" || status === "closed") && row) {
     row.classList.add("leaving");
-    await new Promise((r) => setTimeout(r, reduceMotion ? 0 : 260));
+    await new Promise((r) => setTimeout(r, reduceMotion ? 0 : 240));
   }
   await refreshNewCount();
   renderQueueBody();
-  if (!quiet) toast(`${t.name}: ${STATUS_WORDS[status].toLowerCase()}`, {
-    action: { label: "Undo", fn: () => setRequestStatus(t, prev, null, { quiet: true }) },
-  });
-}
-
-function queueRow(t) {
-  const row = h("tr", { "data-level": t.urgency });
-  const status = h("select", { "aria-label": `Status for ${t.name}`, onchange: (e) => setRequestStatus(t, e.target.value, row) },
-    Object.entries(STATUS_WORDS).map(([v, w]) => h("option", { value: v, selected: t.status === v }, w)));
-  row.append(
-    h("td", {}, h("span", { class: "badge", "data-level": t.urgency }, URGENCY_WORDS[t.urgency])),
-    h("td", {}, h("div", { class: "who-cell" }, t.name), h("a", { href: `tel:${t.phone}`, class: "num call" }, t.phone)),
-    h("td", {}, h("ul", {}, t.reasons.map((r) => h("li", {}, r)))),
-    h("td", {}, t.image_file
-      ? h("button", { class: "thumb", onclick: () => showPhoto(t), "aria-label": `Open photo from ${t.name}` },
-          h("img", { src: `/api/images/${t.image_file}`, alt: "", loading: "lazy" }))
-      : h("span", { class: "muted" }, "None")),
-    h("td", { class: "num muted" }, h("time", { datetime: new Date(t.created_at * 1000).toISOString(), title: fmtTime(t.created_at) }, ago(t.created_at))),
-    h("td", {}, status));
-  return row;
-}
-
-function showPhoto(t) {
-  const d = document.getElementById("photo-dialog");
-  const kinds = [...new Set(t.findings.map((f) => f.plain))];
-  d.replaceChildren(
-    h("button", { class: "btn btn-small close", onclick: () => d.close() }, "Close"),
-    h("div", { class: "photo-check" }, h("img", { src: `/api/images/${t.image_file}`, alt: `Photo from ${t.name}` }), photoOverlay(t.findings)),
-    kinds.length ? h("ul", { class: "legend dialog-legend" },
-      kinds.map((k) => h("li", {}, h("span", { class: "swatch", style: `background:${PHOTO_COLORS[k]}` }), k))) : null);
-  d.showModal();
+  if (!quiet) toast(`${t.name}: ${STATUS_WORDS[status].toLowerCase()}`, { action: { label: "Undo", fn: () => setRequestStatus(t, prev, { quiet: true }) } });
 }
 
 boot();

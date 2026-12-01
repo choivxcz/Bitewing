@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bitewing: AI help for the dental clinic</title>
+<meta name="description" content="Bitewing reads panoramic X-rays, numbers every tooth and charts possible problems for a dentist to confirm, and tells patients how soon to come in.">
+<meta property="og:title" content="Bitewing: AI help for the dental clinic">
+<meta property="og:image" content="poster.jpg">
+<style>
+  @font-face { font-family: "Archivo"; src: url("archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+  :root { --desk: #e6eae6; --paper: #fdfdfb; --form: #3d6a5d; --rule: #a9bfb6; --ink: #1b1e1f; --ink-2: #4b5452; --red: #c4302b; --blue: #2453b3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--desk); color: var(--ink); font-family: "Archivo", system-ui, sans-serif; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  main { max-width: 68rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  .sheet { background: var(--paper); border: 1px solid var(--rule); box-shadow: 0 10px 30px rgba(36, 56, 48, 0.08); }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.4rem; border-bottom: 2px solid var(--form); }
+  .brand { display: flex; align-items: center; gap: 0.6rem; font-stretch: 125%; font-weight: 850; font-size: 1.2rem; }
+  .brand svg { width: 1.6rem; height: 1.6rem; color: var(--form); }
+  .cap { font-stretch: 75%; font-weight: 650; color: var(--form); font-size: 0.8rem; }
+  .intro { padding: 2rem 1.4rem 1.6rem; display: grid; gap: 0.8rem; }
+  h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 3.2rem); line-height: 1.05; font-stretch: 112%; letter-spacing: -0.015em; max-width: 20ch; }
+  .intro p { margin: 0; font-size: 1.15rem; color: var(--ink-2); max-width: 56ch; }
+  .film { background: #151819; padding: 0.6rem; margin: 0 1.4rem; position: relative; }
+  .film video { display: block; width: 100%; height: auto; background: #000; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--rule); margin-top: 1.6rem; }
+  .cols section { padding: 1.2rem 1.4rem 1.5rem; border-right: 1px solid var(--rule); display: grid; gap: 0.4rem; align-content: start; }
+  .cols section:last-child { border-right: 0; }
+  .cols h2 { margin: 0; font-size: 1.1rem; }
+  .cols p { margin: 0; color: var(--ink-2); }
+  .red { color: var(--red); font-weight: 700; } .blue { color: var(--blue); font-weight: 700; }
+  footer { padding: 1rem 1.4rem; border-top: 1px solid var(--rule); color: #6b7471; font-size: 0.85rem; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } .cols section { border-right: 0; border-bottom: 1px solid var(--rule); } }
+</style>
+</head>
+<body>
+<main>
+  <article class="sheet">
+    <header>
+      <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M7.4 3.2c1.6 0 2.4.8 4.6.8s3-.8 4.6-.8c2.6 0 4.4 2 4.4 5 0 3.6-1.6 5.1-2.2 8.4-.5 2.8-1.1 4.4-2.4 4.4-1.6 0-1.6-5.2-4.4-5.2s-2.8 5.2-4.4 5.2c-1.3 0-1.9-1.6-2.4-4.4C4.6 13.3 3 11.8 3 8.2c0-3 1.8-5 4.4-5z"/></svg>Bitewing</span>
+      <span class="cap">A dental clinic project</span>
+    </header>
+    <div class="intro">
+      <h1>AI help for the dental clinic, from the patient's first message to the X-ray.</h1>
+      <p>Bitewing numbers every tooth on a panoramic X-ray, charts what looks wrong for the dentist to confirm or reject, and tells patients how soon they should come in.</p>
+    </div>
+    <div class="film">
+      <video controls playsinline preload="metadata" poster="poster.jpg">
+        <source src="bitewing-promo.mp4" type="video/mp4">
+        Your browser can't play this video. <a href="bitewing-promo.mp4">Download it</a> instead.
+      </video>
+    </div>
+    <div class="cols">
+      <section><span class="cap">For patients</span><h2>Ask from the phone</h2>
+        <p>A photo, a 0 to 10 pain score and a number to call. The answer says how soon to come in, and why.</p></section>
+      <section><span class="cap">For the dentist</span><h2>Read the X-ray faster</h2>
+        <p>Teeth are numbered and findings charted in <span class="red">red</span> for treatment and <span class="blue">blue</span> for existing work. Nothing reaches a patient until the dentist confirms it.</p></section>
+      <section><span class="cap">For the clinic</span><h2>Free and private</h2>
+        <p>Open-source models trained on CC BY 4.0 datasets. It runs on the clinic's own computer, so records stay there.</p></section>
+    </div>
+    <footer>Sample X-ray from PanoraDent and photo from AlphaDent, both CC BY 4.0. Voice by Kokoro (Apache-2.0). A study project, not a certified medical device.</footer>
+  </article>
+</main>
+</body>
+</html>

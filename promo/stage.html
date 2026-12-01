@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bitewing promo stage</title>
+<style>
+  @font-face { font-family: "Archivo"; src: url("../static/fonts/archivo-latin.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; }
+  :root { --desk: #e6eae6; --paper: #fdfdfb; --form: #3d6a5d; --rule: #a9bfb6; --ink: #1b1e1f; --ink-2: #4b5452; --red: #c4302b; --blue: #2453b3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--desk); color: var(--ink); font-family: "Archivo", sans-serif; -webkit-font-smoothing: antialiased; }
+  .scene { position: absolute; inset: 0; display: none; }
+  body[data-scene="title"] #title, body[data-scene="phone"] #phone, body[data-scene="end"] #end { display: grid; }
+
+  .mark { width: 64px; height: 64px; color: var(--form); }
+  .word { font-stretch: 125%; font-weight: 850; letter-spacing: -0.01em; }
+  .cap { font-stretch: 75%; font-weight: 650; color: var(--form); font-size: 22px; }
+
+  /* title: the record card with a film on it */
+  #title { grid-template-columns: 820px 1fr; align-items: center; padding: 0 120px; gap: 80px; }
+  #title .lockup { display: grid; gap: 26px; }
+  #title .brand { display: flex; align-items: center; gap: 20px; font-size: 76px; }
+  #title h1 { margin: 0; font-size: 46px; line-height: 1.15; font-weight: 600; max-width: 18ch; }
+  #title .rule { height: 3px; background: var(--form); width: 0; animation: grow 900ms cubic-bezier(.2,.7,.2,1) 300ms forwards; }
+  #title .film { position: relative; background: #151819; padding: 14px; box-shadow: 0 30px 80px rgba(30, 50, 40, 0.25); }
+  #title .film::before, #title .film::after { content: ""; position: absolute; top: -12px; width: 70px; height: 24px; background: linear-gradient(#c9d0ce, #9aa4a1); z-index: 2; }
+  #title .film::before { left: 15%; } #title .film::after { right: 15%; }
+  #title .film img { display: block; width: 100%; filter: grayscale(1) brightness(0.9); }
+  .sweep { position: absolute; inset: 14px; overflow: hidden; }
+  .sweep::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 22%; mix-blend-mode: screen;
+    background: linear-gradient(90deg, rgba(200,225,215,0) 0%, rgba(200,225,215,0.22) 80%, rgba(235,248,242,0.75) 97%, #f6fffb 100%);
+    animation: sweep 2.2s cubic-bezier(.45,0,.55,1) infinite; }
+  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(455%); } }
+  @keyframes grow { to { width: 100%; } }
+  .in { opacity: 0; animation: in 700ms cubic-bezier(.2,.7,.2,1) forwards; }
+  @keyframes in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+  /* phone scenes: caption on the left, the real patient page in a phone on the right */
+  #phone { grid-template-columns: 1fr 520px; align-items: center; padding: 0 170px 0 140px; gap: 80px; }
+  #phone .copy { display: grid; gap: 22px; }
+  #phone .copy h2 { margin: 0; font-size: 68px; line-height: 1.05; font-stretch: 112%; font-weight: 800; letter-spacing: -0.015em; max-width: 13ch; }
+  #phone .copy p { margin: 0; font-size: 28px; line-height: 1.4; color: var(--ink-2); max-width: 26ch; }
+  .device { width: 452px; height: 960px; border-radius: 62px; background: #111416; padding: 16px; box-shadow: 0 40px 90px rgba(30, 50, 40, 0.3), inset 0 0 0 2px #2d3336; justify-self: center; }
+  .screen { width: 420px; height: 928px; border-radius: 48px; overflow: hidden; background: var(--desk); position: relative; }
+  .screen iframe { border: 0; width: 420px; height: 928px; display: block; }
+
+  /* end card */
+  #end { place-items: center; text-align: center; }
+  #end .stack { display: grid; justify-items: center; gap: 26px; }
+  #end .brand { display: flex; align-items: center; gap: 22px; font-size: 96px; }
+  #end .mark { width: 80px; height: 80px; }
+  #end p { margin: 0; font-size: 34px; color: var(--ink-2); }
+  #end .credits { margin-top: 60px; font-size: 19px; color: #6b7471; font-stretch: 85%; line-height: 1.6; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="tooth" viewBox="0 0 24 24"><path fill="currentColor" d="M7.4 3.2c1.6 0 2.4.8 4.6.8s3-.8 4.6-.8c2.6 0 4.4 2 4.4 5 0 3.6-1.6 5.1-2.2 8.4-.5 2.8-1.1 4.4-2.4 4.4-1.6 0-1.6-5.2-4.4-5.2s-2.8 5.2-4.4 5.2c-1.3 0-1.9-1.6-2.4-4.4C4.6 13.3 3 11.8 3 8.2c0-3 1.8-5 4.4-5z"/></symbol></svg>
+
+<section class="scene" id="title">
+  <div class="lockup">
+    <div class="brand in"><svg class="mark"><use href="#tooth"/></svg><span class="word">Bitewing</span></div>
+    <div class="rule"></div>
+    <h1 class="in" style="animation-delay:500ms">AI help for the dental clinic, from the patient's first message to the X-ray.</h1>
+  </div>
+  <div class="film in" style="animation-delay:250ms"><img id="title-film" alt=""><div class="sweep"></div></div>
+</section>
+
+<section class="scene" id="phone">
+  <div class="copy"><h2 id="phone-title" class="in"></h2><p id="phone-text" class="in" style="animation-delay:200ms"></p></div>
+  <div class="device"><div class="screen"><iframe id="app" title="Patient page"></iframe></div></div>
+</section>
+
+<section class="scene" id="end">
+  <div class="stack">
+    <div class="brand in"><svg class="mark"><use href="#tooth"/></svg><span class="word">Bitewing</span></div>
+    <p class="in" style="animation-delay:250ms">Free and open source. Runs on the clinic's own computer.</p>
+    <div class="credits in" style="animation-delay:600ms">
+      Sample X-ray from PanoraDent and photo from AlphaDent, both CC BY 4.0. Voice by Kokoro.<br>
+      AI suggestions are reviewed by a dentist before anything reaches a patient.
+    </div>
+  </div>
+</section>
+<script>
+  // configured by the recorder: setScene("phone", {title, text, src}) etc.
+  window.setScene = (name, opts = {}) => {
+    document.body.dataset.scene = name;
+    if (opts.film) document.getElementById("title-film").src = opts.film;
+    if (opts.title !== undefined) document.getElementById("phone-title").textContent = opts.title;
+    if (opts.text !== undefined) document.getElementById("phone-text").textContent = opts.text;
+    if (opts.src) document.getElementById("app").src = opts.src;
+    // restart entrance animations
+    document.querySelectorAll(`#${name} .in, #${name} .rule`).forEach((el) => { el.style.animationName = "none"; void el.offsetWidth; el.style.animationName = ""; });
+  };
+</script>
+</body>
+</html>

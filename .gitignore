@@ -48,3 +48,5 @@ htmlcov/
 Thumbs.db
 desktop.ini
 samples/
+promo/tts/
+promo/build/

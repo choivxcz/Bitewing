@@ -5,19 +5,31 @@ const form = document.getElementById("triage");
 const capture = document.getElementById("capture");
 const photoInput = form.elements.photo;
 const errorBox = document.getElementById("form-error");
-const steps = [...document.querySelectorAll(".step")];
+const sendBtn = document.getElementById("send");
 const touched = new Set();
 let photo = null; // { blob, url, dark }
+let painPicked = false;
 
-// ---------------------------------------------------------------- step completion
+// static icons in the markup
+document.querySelectorAll("[data-icon]").forEach((el) => el.replaceWith(icon(el.dataset.icon)));
+document.querySelectorAll("[data-brand]").forEach((el) => el.replaceWith(brandMark()));
 
-function stepDone(i) {
-  if (i === 0) return Boolean(photo);
-  if (i === 1) return touched.has("feel");
-  return fieldError("name") === "" && fieldError("phone") === "" && form.elements.consent.checked;
-}
-function markSteps() {
-  steps.forEach((s, i) => s.classList.toggle("done", stepDone(i)));
+// ---------------------------------------------------------------- section progress
+
+const sections = {
+  photo: document.querySelector('[data-sec="photo"]'),
+  feel: document.querySelector('[data-sec="feel"]'),
+  contact: document.querySelector('[data-sec="contact"]'),
+};
+function markDone() {
+  const done = {
+    photo: Boolean(photo),
+    feel: painPicked,
+    contact: !fieldError("name") && !fieldError("phone") && form.elements.consent.checked,
+  };
+  let n = 0;
+  for (const [k, ok] of Object.entries(done)) { sections[k].classList.toggle("done", ok); n += ok; }
+  document.getElementById("done-count").textContent = `${n} of 3 done`;
 }
 
 // ---------------------------------------------------------------- photo: preview, light check, shrink before upload
@@ -28,22 +40,23 @@ photoInput.addEventListener("change", async () => {
   photo = null;
   capture.querySelector("img")?.remove();
   document.getElementById("photo-note").hidden = true;
-  if (!file) return markSteps();
-  capture.classList.add("loading");
-  try {
-    photo = await preparePhoto(file);
-  } catch {
-    photo = { blob: file, url: URL.createObjectURL(file), dark: false }; // e.g. HEIC on some browsers: send as is
+  if (file) {
+    capture.classList.add("loading");
+    try {
+      photo = await preparePhoto(file);
+    } catch {
+      photo = { blob: file, url: URL.createObjectURL(file), dark: false }; // e.g. HEIC on some browsers: send as is
+    }
+    capture.classList.remove("loading");
+    capture.prepend(h("img", { src: photo.url, alt: "Your photo" }));
+    capture.querySelector(".capture-text").textContent = "Retake photo";
+    if (photo.dark) {
+      const note = document.getElementById("photo-note");
+      note.textContent = "This photo looks dark. If you can, retake it near a window or with the flash on.";
+      note.hidden = false;
+    }
   }
-  capture.classList.remove("loading");
-  capture.prepend(h("img", { src: photo.url, alt: "Your photo", class: "pop-in" }));
-  capture.querySelector(".capture-text").textContent = "Retake photo";
-  if (photo.dark) {
-    const note = document.getElementById("photo-note");
-    note.textContent = "This photo looks dark. If you can, retake it near a window or with the flash on.";
-    note.hidden = false;
-  }
-  markSteps();
+  markDone();
 });
 
 async function preparePhoto(file) {
@@ -66,35 +79,30 @@ async function preparePhoto(file) {
   return { blob, url: URL.createObjectURL(blob), dark: sum / (px.length / 4) < 70 };
 }
 
-// ---------------------------------------------------------------- pain slider
+// ---------------------------------------------------------------- pain: a printed 0-10 scale
 
-const pain = document.getElementById("pain");
-const painOut = document.getElementById("pain-out");
-const painWord = document.getElementById("pain-word");
-const PAIN = [[0, "No pain", "var(--drape)"], [1, "Mild", "var(--drape)"], [4, "Moderate", "var(--soon)"], [7, "Severe", "var(--urgent)"], [9, "Worst", "var(--emergency)"]];
-function updatePain() {
-  const v = Number(pain.value);
+const PAIN = [[0, "No pain", "var(--form)"], [1, "Mild", "var(--form)"], [4, "Moderate", "var(--soon)"], [7, "Severe", "var(--urgent)"], [9, "Worst", "var(--emergency)"]];
+const scale = document.getElementById("pain-scale");
+scale.append(...Array.from({ length: 11 }, (_, v) => h("label", {},
+  h("input", { type: "radio", name: "pain", value: String(v), "aria-label": `Pain ${v} out of 10` }), v)));
+scale.addEventListener("change", () => {
+  const v = Number(form.elements.pain.value);
   const [, word, color] = PAIN.filter(([min]) => v >= min).pop();
-  painOut.textContent = v;
-  painWord.textContent = word;
-  pain.style.setProperty("--fill", `${v * 10}%`);
-  document.querySelector(".pain").style.setProperty("--pain-color", color);
-}
-pain.addEventListener("input", () => { touched.add("feel"); updatePain(); markSteps(); });
-updatePain();
-
-// ---------------------------------------------------------------- symptoms
+  painPicked = true;
+  const fs = scale.closest("fieldset");
+  fs.style.setProperty("--pain", color);
+  document.getElementById("pain-word").textContent = `${v}, ${word.toLowerCase()}`;
+  scale.querySelectorAll("label").forEach((l, i) => l.classList.toggle("on", i < v)); // fill up to the ticked box
+  markDone();
+});
 
 const emergency = document.getElementById("emergency-alert");
-form.addEventListener("change", (e) => {
-  if (["swelling", "fever", "trauma", "bleeding", "breathing"].includes(e.target.name)) touched.add("feel");
-  if (e.target.name === "breathing") emergency.hidden = !e.target.checked;
-  markSteps();
-});
-emergency.querySelector("a").href = `tel:${EMERGENCY_NUMBER}`;
-emergency.querySelector("a").textContent = `Call ${EMERGENCY_NUMBER}`;
+const emergencyCall = document.getElementById("emergency-call");
+emergencyCall.href = `tel:${EMERGENCY_NUMBER}`;
+emergencyCall.textContent = `Call ${EMERGENCY_NUMBER}`;
+form.elements.breathing.addEventListener("change", (e) => { emergency.hidden = !e.target.checked; });
 
-// ---------------------------------------------------------------- contact fields: errors next to the field, shown after leaving it
+// ---------------------------------------------------------------- contact: errors next to the field, shown after leaving it
 
 function fieldError(name) {
   const el = form.elements[name];
@@ -104,8 +112,8 @@ function fieldError(name) {
 }
 function showFieldError(name) {
   const msg = fieldError(name);
-  const el = form.elements[name];
-  el.setAttribute("aria-invalid", msg ? "true" : "false");
+  form.elements[name].setAttribute("aria-invalid", msg ? "true" : "false");
+  document.getElementById(`${name}-cell`).classList.toggle("invalid", Boolean(msg));
   const box = document.getElementById(`${name}-error`);
   box.textContent = msg;
   box.hidden = !msg;
@@ -113,15 +121,11 @@ function showFieldError(name) {
 }
 for (const name of ["name", "phone"]) {
   form.elements[name].addEventListener("blur", () => { touched.add(name); showFieldError(name); });
-  form.elements[name].addEventListener("input", () => { if (touched.has(name)) showFieldError(name); markSteps(); });
+  form.elements[name].addEventListener("input", () => { if (touched.has(name)) showFieldError(name); markDone(); });
 }
+form.elements.consent.addEventListener("change", markDone);
 
 // ---------------------------------------------------------------- send
-
-function showError(msg) {
-  errorBox.textContent = msg;
-  errorBox.hidden = false;
-}
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -129,62 +133,70 @@ form.addEventListener("submit", async (e) => {
   const bad = ["name", "phone"].filter((n) => { touched.add(n); return showFieldError(n); });
   if (bad.length) return form.elements[bad[0]].focus();
   if (!form.elements.consent.checked) {
-    showError("Tick the consent box so we can store your request.");
+    errorBox.textContent = "Tick the box above so we can keep your request.";
+    errorBox.hidden = false;
     return form.elements.consent.focus();
   }
-
   const data = new FormData(form);
   data.delete("photo");
+  if (!painPicked) data.set("pain", "0");
   if (photo) data.append("photo", photo.blob, "photo.jpg");
-  const button = form.querySelector("button[type=submit]");
-  button.disabled = true;
-  button.replaceChildren(h("span", { class: "spinner", "aria-hidden": "true" }), "Sending");
+  sendBtn.disabled = true;
+  sendBtn.replaceChildren(h("span", { class: "spinner", "aria-hidden": "true" }), "Sending");
   try {
-    showAnswer(await api("/api/triage", { method: "POST", form: data }));
+    showReceipt(await api("/api/triage", { method: "POST", form: data }));
   } catch (err) {
-    showError(err.message);
+    errorBox.textContent = err.message;
+    errorBox.hidden = false;
   } finally {
-    button.disabled = false;
-    button.replaceChildren("Send to the clinic");
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Send to the clinic";
   }
 });
 
 const VERDICT = {
-  emergency: ["Go to the nearest emergency room now.", "Trouble breathing or swallowing can be life-threatening. Don't wait for our call."],
-  urgent: ["Please come in today.", "We'll call you as soon as possible to fit you in. If it gets worse, call the clinic."],
-  soon: ["Book a visit in the next few days.", "We'll call you to choose a time."],
-  routine: ["A regular check-up is fine.", "We'll call you to choose a time that suits you."],
+  emergency: ["Emergency", "Go to the nearest emergency room now.", "Trouble breathing or swallowing can be life-threatening. Don't wait for our call."],
+  urgent: ["Today", "Please come in today.", "We'll call you as soon as we can to fit you in. If it gets worse, call the clinic."],
+  soon: ["This week", "Book a visit in the next few days.", "We'll call you to choose a time."],
+  routine: ["Routine", "A regular check-up is fine.", "We'll call you to choose a time that suits you."],
 };
 
-function showAnswer(r) {
-  const [title, line] = VERDICT[r.urgency];
-  const answer = document.getElementById("answer");
+function showReceipt(r) {
+  const [tag, title, line] = VERDICT[r.urgency];
   const kinds = [...new Set(r.findings.map((f) => f.plain))];
-  const clinicTel = document.querySelector(".clinic-bar a[href^='tel:']").getAttribute("href");
-  answer.replaceChildren(
-    h("div", { class: "verdict", "data-level": r.urgency },
-      h("h2", {}, title), h("p", {}, line),
-      h("div", { class: "verdict-actions" },
-        r.urgency === "emergency" ? h("a", { class: "btn btn-light", href: `tel:${EMERGENCY_NUMBER}` }, `Call ${EMERGENCY_NUMBER}`) : null,
-        h("a", { class: r.urgency === "emergency" ? "btn btn-outline-light" : "btn btn-light", href: clinicTel }, "Call the clinic"))),
-    h("section", { class: "reveal" },
-      h("h3", {}, "Why we said this"),
+  const clinicTel = document.getElementById("clinic-call").getAttribute("href");
+  const answer = document.getElementById("answer");
+  answer.replaceChildren(h("article", { class: "receipt" },
+    h("header", { class: "receipt-head", "data-level": r.urgency },
+      h("div", { class: "row" }, h("span", { class: "wordmark" }, brandMark(), "Bitewing Dental"), h("span", { class: "cap num" }, `Request No. ${String(r.ref).padStart(4, "0")}`)),
+      h("div", { class: "stamp" }, h("span", {}, "How soon"), h("b", {}, tag)),
+      h("h1", {}, title), h("p", {}, line),
+      h("div", { class: "actions" },
+        r.urgency === "emergency" ? h("a", { class: "btn", href: `tel:${EMERGENCY_NUMBER}` }, icon("phone"), `Call ${EMERGENCY_NUMBER}`) : null,
+        h("a", { class: `btn ${r.urgency === "emergency" ? "btn-line" : ""}`, href: clinicTel }, icon("phone"), "Call the clinic"))),
+    h("section", { class: "receipt-sec" }, h("span", { class: "cap" }, "Why we said this"),
       h("ul", { class: "reasons" }, r.reasons.map((x) => h("li", {}, x)))),
-    !photo ? "" : !r.photo_checked
-      ? h("section", { class: "reveal" }, h("h3", {}, "Your photo"), h("p", {}, "We received your photo. A dentist will look at it before calling you."))
-      : h("section", { class: "reveal" },
-        h("h3", {}, "What the photo check noticed"),
+    !photo ? "" : h("section", { class: "receipt-sec" },
+      h("span", { class: "cap" }, r.photo_checked ? "What the photo check noticed" : "Your photo"),
+      !r.photo_checked ? h("p", { class: "muted" }, "We received it. A dentist will look at it before calling you.") : [
         h("div", { class: "photo-check" }, h("img", { src: photo.url, alt: "Your photo with marked areas" }), photoOverlay(r.findings)),
-        kinds.length
-          ? h("ul", { class: "legend" }, kinds.map((k) => h("li", {}, h("span", { class: "swatch", style: `background:${PHOTO_COLORS[k] || "#fff"}` }), k)))
-          : h("p", { class: "muted" }, "Nothing stood out in the photo. A dentist will still look at it."),
-        h("p", { class: "hint" }, "This is an automatic screening, not a diagnosis. Only a dentist can tell you what's wrong.")),
-    h("div", { class: "reveal after" },
-      h("p", { class: "ref" }, `Your request number is ${r.ref}. Mention it if you call us.`),
-      h("button", { class: "btn btn-quiet", onclick: () => location.reload() }, "Send another request")),
-  );
+        kinds.length ? h("ul", { class: "legend" }, kinds.map((k) => h("li", {}, h("span", { class: "swatch", style: `background:${PHOTO_COLORS[k] || "#000"}` }), k)))
+          : h("p", { class: "muted" }, "Nothing stood out. A dentist will still look at it."),
+        h("p", { class: "hint" }, "This is an automatic screening, not a diagnosis. Only a dentist can tell you what's wrong."),
+      ]),
+    h("section", { class: "receipt-sec" }, h("span", { class: "cap" }, "What happens next"),
+      h("ol", { class: "steps-list" },
+        h("li", {}, h("b", {}, "A dentist reads your request. "), "Your answers and photo go straight to the clinic."),
+        h("li", {}, h("b", {}, "We call you "), `on ${form.elements.phone.value} to agree on a time.`),
+        h("li", {}, h("b", {}, "Your visit. "), "Bring a list of any medicines you take."))),
+    h("section", { class: "receipt-sec" },
+      h("p", { class: "ref" }, "Keep this page or note your request number in case you call us."),
+      h("div", {}, h("button", { class: "btn btn-line", onclick: () => location.reload() }, "Send another request")))));
   document.getElementById("ask").hidden = true;
+  document.getElementById("submit-bar").hidden = true;
   answer.hidden = false;
-  answer.focus();
   window.scrollTo(0, 0);
+  answer.focus();
 }
+
+markDone();
