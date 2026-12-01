@@ -24,7 +24,7 @@
 
     <form id="triage" novalidate>
       <section class="step" aria-labelledby="s1">
-        <div class="step-no" aria-hidden="true">1</div>
+        <div class="step-no" aria-hidden="true"><span>1</span><svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
         <div class="step-body">
           <h2 id="s1">Take a photo of the problem area</h2>
           <label class="capture" id="capture">
@@ -34,19 +34,20 @@
             <span class="capture-text">Open the camera</span>
             <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-hint">
           </label>
+          <p class="photo-note" id="photo-note" role="status" hidden></p>
           <p class="hint" id="photo-hint">Smile wide or pull your lip back so the teeth fill the outline, in good light. Optional, but it helps us judge how soon to see you.</p>
         </div>
       </section>
 
       <section class="step" aria-labelledby="s2">
-        <div class="step-no" aria-hidden="true">2</div>
+        <div class="step-no" aria-hidden="true"><span>2</span><svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
         <div class="step-body">
           <h2 id="s2">Tell us how it feels</h2>
           <div class="pain">
             <label for="pain">How bad is the pain right now?</label>
             <div class="pain-row">
               <input type="range" id="pain" name="pain" min="0" max="10" step="1" value="0" aria-describedby="pain-scale">
-              <output class="pain-value num" id="pain-out" for="pain">0</output>
+              <output class="pain-value" for="pain"><span class="num" id="pain-out">0</span><span class="pain-word" id="pain-word">No pain</span></output>
             </div>
             <div class="pain-scale" id="pain-scale"><span>0, no pain</span><span>10, worst imaginable</span></div>
           </div>
@@ -65,20 +66,26 @@
             <label class="choice"><input type="checkbox" name="bleeding" value="true"> Bleeding that won't stop</label>
             <label class="choice"><input type="checkbox" name="breathing" value="true"> It's hard to breathe or swallow</label>
           </fieldset>
+          <div class="emergency-alert" id="emergency-alert" role="alert" hidden>
+            <p><strong>Don't wait for this form.</strong> Trouble breathing or swallowing needs emergency care now.</p>
+            <a class="btn btn-light" href="tel:911">Call 911</a>
+          </div>
         </div>
       </section>
 
       <section class="step" aria-labelledby="s3">
-        <div class="step-no" aria-hidden="true">3</div>
+        <div class="step-no" aria-hidden="true"><span>3</span><svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
         <div class="step-body">
           <h2 id="s3">How can we reach you?</h2>
           <div class="field">
             <label for="name">Full name</label>
-            <input type="text" id="name" name="name" autocomplete="name" required maxlength="120">
+            <input type="text" id="name" name="name" autocomplete="name" required maxlength="120" aria-describedby="name-error">
+            <p class="field-error" id="name-error" hidden></p>
           </div>
           <div class="field">
             <label for="phone">Mobile number</label>
-            <input type="tel" id="phone" name="phone" autocomplete="tel" required inputmode="tel" pattern="[0-9+\(\)\- ]{7,20}">
+            <input type="tel" id="phone" name="phone" autocomplete="tel" required inputmode="tel" pattern="[0-9+\(\)\- ]{7,20}" aria-describedby="phone-error">
+            <p class="field-error" id="phone-error" hidden></p>
           </div>
           <label class="consent"><input type="checkbox" name="consent" value="true" required>
             <span>I agree that the clinic may store my answers and photo to assess my request and contact me. They are only visible to clinic staff.</span></label>
