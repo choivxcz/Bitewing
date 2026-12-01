@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------- patient data: never commit
+# Database (staff accounts, password hashes, patients, findings) and every uploaded X-ray and photo
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# ---------------------------------------------------------------- secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials*.json
+.claude/settings.local.json
+
+# ---------------------------------------------------------------- large or downloadable files
+# Trained models are ~170 MB each (over GitHub's 100 MB limit). Share them as a GitHub Release instead.
+models/*.pt
+*.pt
+*.pth
+*.part
+# Datasets are downloaded by tools/prepare_data.py; re-sharing them is unnecessary
+datasets/
+# Training logs
+runs/
+
+# ---------------------------------------------------------------- Python and tooling
+.venv/
+.venv-*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# ---------------------------------------------------------------- editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini

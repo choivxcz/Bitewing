@@ -1,0 +1,12 @@
+# Install PyTorch first, matched to your GPU (see README), then: pip install -r requirements.txt
+# Every package here has a permissive license (MIT, BSD or Apache-2.0).
+fastapi
+uvicorn[standard]
+python-multipart
+pillow
+numpy
+opencv-python-headless
+huggingface_hub
+# tests
+httpx
+pytest

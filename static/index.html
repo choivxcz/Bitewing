@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Check how soon you need a dentist</title>
+  <meta name="theme-color" content="#2e5e52">
+  <link rel="preload" href="/static/fonts/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<main class="patient">
+  <div class="clinic-bar">
+    <a class="wordmark" href="/">Bitewing Dental</a>
+    <a href="tel:0000000000">Call the clinic</a><!-- put the clinic's real number here -->
+  </div>
+
+  <div id="ask">
+    <div class="patient-intro">
+      <h1>Tooth trouble? Find out how soon to come in.</h1>
+      <p>Send a photo and a few answers. A dentist reviews every request and calls you back.</p>
+    </div>
+
+    <form id="triage" novalidate>
+      <section class="step" aria-labelledby="s1">
+        <div class="step-no" aria-hidden="true">1</div>
+        <div class="step-body">
+          <h2 id="s1">Take a photo of the problem area</h2>
+          <label class="capture" id="capture">
+            <svg class="guide" viewBox="0 0 200 120" aria-hidden="true">
+              <path d="M10 60 C 40 8, 160 8, 190 60 C 160 112, 40 112, 10 60 Z" fill="none" stroke="#9fb0aa" stroke-width="1.5" stroke-dasharray="5 4"/>
+            </svg>
+            <span class="capture-text">Open the camera</span>
+            <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" capture="environment" aria-describedby="photo-hint">
+          </label>
+          <p class="hint" id="photo-hint">Smile wide or pull your lip back so the teeth fill the outline, in good light. Optional, but it helps us judge how soon to see you.</p>
+        </div>
+      </section>
+
+      <section class="step" aria-labelledby="s2">
+        <div class="step-no" aria-hidden="true">2</div>
+        <div class="step-body">
+          <h2 id="s2">Tell us how it feels</h2>
+          <div class="pain">
+            <label for="pain">How bad is the pain right now?</label>
+            <div class="pain-row">
+              <input type="range" id="pain" name="pain" min="0" max="10" step="1" value="0" aria-describedby="pain-scale">
+              <output class="pain-value num" id="pain-out" for="pain">0</output>
+            </div>
+            <div class="pain-scale" id="pain-scale"><span>0, no pain</span><span>10, worst imaginable</span></div>
+          </div>
+
+          <fieldset class="choices">
+            <legend>Is anything swollen?</legend>
+            <label class="choice"><input type="radio" name="swelling" value="none" checked> No swelling</label>
+            <label class="choice"><input type="radio" name="swelling" value="gum"> My gums are swollen</label>
+            <label class="choice"><input type="radio" name="swelling" value="face"> My face or jaw is swollen</label>
+          </fieldset>
+
+          <fieldset class="choices">
+            <legend>Do any of these apply?</legend>
+            <label class="choice"><input type="checkbox" name="fever" value="true"> I have a fever</label>
+            <label class="choice"><input type="checkbox" name="trauma" value="true"> A tooth broke or was knocked out</label>
+            <label class="choice"><input type="checkbox" name="bleeding" value="true"> Bleeding that won't stop</label>
+            <label class="choice"><input type="checkbox" name="breathing" value="true"> It's hard to breathe or swallow</label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="step" aria-labelledby="s3">
+        <div class="step-no" aria-hidden="true">3</div>
+        <div class="step-body">
+          <h2 id="s3">How can we reach you?</h2>
+          <div class="field">
+            <label for="name">Full name</label>
+            <input type="text" id="name" name="name" autocomplete="name" required maxlength="120">
+          </div>
+          <div class="field">
+            <label for="phone">Mobile number</label>
+            <input type="tel" id="phone" name="phone" autocomplete="tel" required inputmode="tel" pattern="[0-9+\(\)\- ]{7,20}">
+          </div>
+          <label class="consent"><input type="checkbox" name="consent" value="true" required>
+            <span>I agree that the clinic may store my answers and photo to assess my request and contact me. They are only visible to clinic staff.</span></label>
+          <p class="error" id="form-error" role="alert" hidden></p>
+          <button class="btn send" type="submit">Send to the clinic</button>
+        </div>
+      </section>
+    </form>
+  </div>
+
+  <div id="answer" class="result" hidden tabindex="-1"></div>
+</main>
+<script src="/static/common.js"></script>
+<script src="/static/patient.js"></script>
+</body>
+</html>
