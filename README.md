@@ -32,6 +32,19 @@ python -m venv .venv
 
 Before going live, put the clinic's real name and phone number in `static/index.html`.
 
+## Frontend (React + TypeScript)
+
+The interface lives in `frontend/` (React 19, TypeScript, Vite, Motion for animation, Lucide icons).
+`npm run build` compiles it into `static/`, which the Python server serves, so running the app
+does not need Node. Only changing the interface does:
+
+```powershell
+cd frontend
+npm install
+npm run dev      # live-reloading interface on http://localhost:5173 (talks to the server on port 8010)
+npm run build    # type-checks, then writes the finished files into ../static
+```
+
 ## Models
 
 The app runs without models: patient requests still arrive, and X-ray upload says which model is missing.

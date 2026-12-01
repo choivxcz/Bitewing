@@ -142,6 +142,10 @@ def test_xray_flow_with_fake_models(staff_client, monkeypatch):
     r = staff_client.patch(f"/api/studies/{study['id']}/findings/0", json={"status": "confirmed"}, headers=H)
     assert "lower left first molar" in " ".join(r.json()["report"])
     assert staff_client.get(f"/api/images/{study['image_file']}").status_code == 200
+    summary = staff_client.get("/api/summary").json()
+    mine = next(s for s in summary["studies"] if s["study_id"] == study["id"])
+    assert mine == {**mine, "patient_name": "Maria Santos", "total": 1, "pending": 0, "confirmed": 1}
+    assert TestClient(main.app, base_url="https://testserver").get("/api/summary").status_code == 401
 
 
 def test_xray_upload_without_model_says_what_to_do(staff_client, monkeypatch):

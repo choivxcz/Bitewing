@@ -1,0 +1,125 @@
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronRight, Inbox, Phone, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { RequestStatus, TriageRequest, Urgency } from "../lib/api";
+import { api, imageUrl } from "../lib/api";
+import { URGENCY, URGENCY_ORDER, capitalize } from "../lib/dental";
+import { ago, fmtTime } from "../lib/format";
+import { PhotoCheck } from "../shared/Brand";
+import { Segmented } from "../shared/Segmented";
+import { useToast } from "../shared/Toasts";
+import { Avatar } from "./Patients";
+import { SideSheet } from "./Sheet";
+
+const STATUS: Record<RequestStatus, string> = { new: "New", contacted: "Called", booked: "Booked", closed: "Closed" };
+type Filter = "all" | Urgency;
+
+export function Requests({ queue, reload }: { queue: TriageRequest[] | null; reload(): Promise<void> }) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [openId, setOpenId] = useState<number | null>(null);
+  const toast = useToast();
+  const open = queue?.find((t) => t.id === openId) ?? null;
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: queue?.length ?? 0 };
+    for (const t of queue ?? []) c[t.urgency] = (c[t.urgency] ?? 0) + 1;
+    return c;
+  }, [queue]);
+  const sections = URGENCY_ORDER.filter((u) => filter === "all" || filter === u)
+    .map((u) => [u, (queue ?? []).filter((t) => t.urgency === u)] as const).filter(([, rows]) => rows.length);
+
+  async function setStatus(t: TriageRequest, status: RequestStatus, quiet = false) {
+    const prev = t.status;
+    try {
+      await api(`/api/triage/${t.id}`, { method: "PATCH", json: { status } });
+    } catch (e) { toast((e as Error).message, { tone: "error" }); return; }
+    setOpenId(null);
+    await reload();
+    if (!quiet) toast(`${t.name}: ${STATUS[status].toLowerCase()}`, { action: { label: "Undo", run: () => setStatus({ ...t, status }, prev, true) } });
+  }
+
+  return (
+    <div className="page narrow">
+      <header className="page-head">
+        <h1 className="large-title">Requests</h1>
+      </header>
+      <p className="lede muted">From the clinic's public page, most urgent first. Call each patient back, then mark it booked or closed.</p>
+      <Segmented<Filter> label="Filter by urgency" value={filter} onChange={setFilter}
+        options={[{ value: "all", label: <>All <span className="seg-count num">{counts.all}</span></> },
+          ...URGENCY_ORDER.map((u) => ({ value: u, label: <>{URGENCY[u].word} <span className="seg-count num">{counts[u] ?? 0}</span></> }))]} />
+
+      {queue === null ? (
+        <div className="group" style={{ marginTop: 20 }}>{[0, 1, 2].map((i) => <div key={i} className="row skeleton-row"><span className="skel circle" /><span className="skel line" /></div>)}</div>
+      ) : sections.length === 0 ? (
+        <div className="empty">
+          <span className="squircle lg" style={{ ["--hue" as string]: "var(--hue-orange)" }}><Inbox /></span>
+          <h2 className="title-2">{queue.length ? "Nothing in this group" : "All caught up"}</h2>
+          <p className="muted">{queue.length ? "Choose another filter to see the other requests." : "New requests from patients will show up here."}</p>
+        </div>
+      ) : sections.map(([u, rows]) => (
+        <section key={u} className="list-section">
+          <h2 className="group-label urgency-label" style={{ ["--hue" as string]: URGENCY[u].color }}><span className="dot" />{URGENCY[u].word}<span className="faint num">{rows.length}</span></h2>
+          <div className="group">
+            <AnimatePresence initial={false}>
+              {rows.map((t) => (
+                <motion.button key={t.id} layout className="row link-row" onClick={() => setOpenId(t.id)}
+                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: 30 }}>
+                  <Avatar name={t.name} />
+                  <span className="row-body">
+                    <span className="headline">{t.name}{t.status === "new" && <span className="new-dot" aria-label="new" />}</span>
+                    <span className="subhead one-line">{t.reasons.join(", ")}</span>
+                  </span>
+                  {t.image_file && <img className="row-thumb" src={imageUrl(t.image_file)} alt="" loading="lazy" />}
+                  <span className="row-meta"><span className="caption">{ago(t.created_at)}</span>{t.status !== "new" && <span className="tag">{STATUS[t.status]}</span>}</span>
+                  <ChevronRight className="chev" />
+                </motion.button>
+              ))}
+            </AnimatePresence>
+          </div>
+        </section>
+      ))}
+
+      <SideSheet open={!!open} onClose={() => setOpenId(null)} label={open ? `Request from ${open.name}` : "Request"}>
+        {open && <RequestDetail t={open} onClose={() => setOpenId(null)} onStatus={(s) => setStatus(open, s)} />}
+      </SideSheet>
+    </div>
+  );
+}
+
+function RequestDetail({ t, onClose, onStatus }: { t: TriageRequest; onClose(): void; onStatus(s: RequestStatus): void }) {
+  const u = URGENCY[t.urgency], s = t.symptoms;
+  const told = [`pain ${s.pain ?? 0} out of 10`, s.swelling === "face" ? "face or jaw swollen" : s.swelling === "gum" ? "gums swollen" : "no swelling",
+    s.fever && "fever", s.trauma && "broken or knocked-out tooth", s.bleeding && "bleeding that won't stop", s.breathing && "trouble breathing or swallowing"].filter(Boolean);
+  return (
+    <>
+      <header className="sheet-head">
+        <button className="icon-btn" aria-label="Close" onClick={onClose}><X /></button>
+      </header>
+      <div className="sheet-body">
+        <div className="sheet-hero">
+          <Avatar name={t.name} size={64} />
+          <h2 className="large-title">{t.name}</h2>
+          <span className="urgency-pill" style={{ ["--hue" as string]: u.color }}><span className="dot" />{u.word}, {STATUS[t.status].toLowerCase()}</span>
+        </div>
+        <a className="call-card" href={`tel:${t.phone}`}><span className="squircle" style={{ ["--hue" as string]: "var(--hue-green)" }}><Phone /></span>
+          <span className="row-body"><span className="headline">Call {t.name.split(" ")[0]}</span><span className="subhead num">{t.phone}</span></span></a>
+        <div className="group">
+          <div className="kv"><span className="label">Why this urgency</span><ul className="reasons">{t.reasons.map((r) => <li key={r}>{r}</li>)}</ul></div>
+          <div className="kv"><span className="label">What they told us</span><p>{capitalize(told.join(", "))}</p></div>
+          <div className="kv"><span className="label">Received</span><p>{fmtTime(t.created_at)} ({ago(t.created_at).toLowerCase()})</p></div>
+        </div>
+        {t.image_file && (
+          <div className="group pad"><span className="label">Photo</span>
+            <PhotoCheck src={imageUrl(t.image_file)} findings={t.findings} alt={`Photo from ${t.name}`} />
+            {!t.findings.length && <p className="caption">The photo check found nothing, or it hasn't run.</p>}
+          </div>
+        )}
+      </div>
+      <footer className="sheet-foot">
+        <button className="btn secondary" disabled={t.status === "contacted"} onClick={() => onStatus("contacted")}>Mark as called</button>
+        <button className="btn" disabled={t.status === "booked"} onClick={() => onStatus("booked")}>Mark as booked</button>
+        <button className="btn plain full" disabled={t.status === "closed"} onClick={() => onStatus("closed")}>Close request</button>
+      </footer>
+    </>
+  );
+}

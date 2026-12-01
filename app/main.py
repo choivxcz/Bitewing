@@ -225,6 +225,23 @@ def review_finding(sid: int, fid: int, body: Review, user: Staff):
         return load_study(c, sid)
 
 
+@app.get("/api/summary")
+def summary(user: Staff):
+    """What the Today screen needs: open requests by urgency and recent X-rays with findings still to decide."""
+    with db.connect() as c:
+        by_urgency = c.execute("SELECT urgency, COUNT(*) AS n FROM triage WHERE status IN ('new', 'contacted') GROUP BY urgency").fetchall()
+        new = c.execute("SELECT COUNT(*) FROM triage WHERE status = 'new'").fetchone()[0]
+        rows = c.execute("SELECT s.id, s.patient_id, s.findings_json, s.created_at, p.name FROM studies s "
+                         "JOIN patients p ON p.id = s.patient_id ORDER BY s.created_at DESC LIMIT 50").fetchall()
+    studies = []
+    for r in rows:
+        findings = json.loads(r["findings_json"])
+        studies.append({"study_id": r["id"], "patient_id": r["patient_id"], "patient_name": r["name"], "created_at": r["created_at"],
+                        "total": len(findings), "pending": sum(f["status"] == "pending" for f in findings),
+                        "confirmed": sum(f["status"] == "confirmed" for f in findings)})
+    return {"open_by_urgency": {r["urgency"]: r["n"] for r in by_urgency}, "new_requests": new, "studies": studies}
+
+
 # ---------------------------------------------------------------- patient self-triage (public)
 
 @app.post("/api/triage")
