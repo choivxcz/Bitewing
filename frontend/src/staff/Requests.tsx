@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, Inbox, Phone, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { RequestStatus, TriageRequest, Urgency } from "../lib/api";
 import { api, imageUrl } from "../lib/api";
 import { URGENCY, URGENCY_ORDER, capitalize } from "../lib/dental";
@@ -38,8 +38,14 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
     if (!quiet) toast(`${t.name}: ${STATUS[status].toLowerCase()}`, { action: { label: "Undo", run: () => setStatus({ ...t, status }, prev, true) } });
   }
 
+  // wide screens show the selected request beside the list; narrow ones slide it in as a sheet
+  const wide = useWide();
+  const shown = open ?? (wide ? sections[0]?.[1][0] ?? null : null);
+
   return (
-    <div className="page narrow">
+    <div className="page">
+      <div className={wide ? "split-page requests-split" : ""}>
+      <div className="split-main">
       <header className="page-head">
         <h1 className="large-title">Requests</h1>
       </header>
@@ -62,7 +68,7 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
           <div className="group">
             <AnimatePresence initial={false}>
               {rows.map((t) => (
-                <motion.button key={t.id} layout className="row link-row" onClick={() => setOpenId(t.id)}
+                <motion.button key={t.id} layout className={`row link-row${wide && shown?.id === t.id ? " selected" : ""}`} onClick={() => setOpenId(t.id)}
                   initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, x: 30 }}>
                   <Avatar name={t.name} />
                   <span className="row-body">
@@ -78,23 +84,45 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
           </div>
         </section>
       ))}
+      </div>
+      {wide && shown && (
+        <aside className="split-side detail-panel" aria-label={`Request from ${shown.name}`}>
+          <motion.div key={shown.id} className="detail-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}>
+            <RequestDetail t={shown} onStatus={(s) => setStatus(shown, s)} />
+          </motion.div>
+        </aside>
+      )}
+      </div>
 
-      <SideSheet open={!!open} onClose={() => setOpenId(null)} label={open ? `Request from ${open.name}` : "Request"}>
+      <SideSheet open={!wide && !!open} onClose={() => setOpenId(null)} label={open ? `Request from ${open.name}` : "Request"}>
         {open && <RequestDetail t={open} onClose={() => setOpenId(null)} onStatus={(s) => setStatus(open, s)} />}
       </SideSheet>
     </div>
   );
 }
 
-function RequestDetail({ t, onClose, onStatus }: { t: TriageRequest; onClose(): void; onStatus(s: RequestStatus): void }) {
+function useWide() {
+  const query = "(min-width: 1200px)";
+  const [wide, setWide] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query), on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
+}
+
+function RequestDetail({ t, onClose, onStatus }: { t: TriageRequest; onClose?(): void; onStatus(s: RequestStatus): void }) {
   const u = URGENCY[t.urgency], s = t.symptoms;
   const told = [`pain ${s.pain ?? 0} out of 10`, s.swelling === "face" ? "face or jaw swollen" : s.swelling === "gum" ? "gums swollen" : "no swelling",
     s.fever && "fever", s.trauma && "broken or knocked-out tooth", s.bleeding && "bleeding that won't stop", s.breathing && "trouble breathing or swallowing"].filter(Boolean);
   return (
     <>
-      <header className="sheet-head">
-        <button className="icon-btn" aria-label="Close" onClick={onClose}><X /></button>
-      </header>
+      {onClose && (
+        <header className="sheet-head">
+          <button className="icon-btn" aria-label="Close" onClick={onClose}><X /></button>
+        </header>
+      )}
       <div className="sheet-body">
         <div className="sheet-hero">
           <Avatar name={t.name} size={64} />

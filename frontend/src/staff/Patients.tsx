@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, ChevronRight, ImagePlus, Phone, Plus, Search, UserRound, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Images, Phone, Plus, Search, UserRound, Upload, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Patient, PatientRow, Study } from "../lib/api";
+import type { Patient, PatientRow, Study, Summary } from "../lib/api";
 import { api } from "../lib/api";
 import { age, avatarColor, fmtDate, initials } from "../lib/format";
 import { useToast } from "../shared/Toasts";
+import { RecentXrays } from "./Insights";
 import { Modal } from "./Sheet";
 import { StudyView } from "./StudyView";
 import { ReadingFilm } from "./XrayViewer";
@@ -39,12 +40,18 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [patients]);
 
+  const [summary, setSummary] = useState<Summary | null>(null);
+  useEffect(() => { api<Summary>("/api/summary").then(setSummary).catch(() => setSummary(null)); }, []);
+  const xrays = summary?.studies.length ?? 0;
+
   return (
-    <div className="page narrow">
+    <div className="page">
       <header className="page-head">
         <h1 className="large-title">Patients</h1>
         <button className="btn" onClick={() => setNewOpen(true)}><Plus />New patient</button>
       </header>
+      <div className="split-page">
+      <div className="split-main">
       <label className="search-field">
         <Search aria-hidden="true" />
         <input ref={searchRef} type="search" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search patients" />
@@ -78,6 +85,22 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
           </div>
         </section>
       ))}
+      </div>
+      <aside className="split-side">
+        <section className="tile">
+          <div className="tile-head" style={{ ["--hue" as string]: "var(--hue-blue)" }}><span className="squircle"><Users /></span>At a glance</div>
+          <dl className="stats">
+            <div><dt>Patients on file</dt><dd className="round num">{summary?.patient_count ?? "–"}</dd></div>
+            <div><dt>X-rays on file</dt><dd className="round num">{xrays >= 50 ? "50+" : xrays}</dd></div>
+            <div><dt>Waiting for your review</dt><dd className="round num" style={{ color: "var(--brand)" }}>{summary?.studies.filter((s) => s.pending > 0).length ?? "–"}</dd></div>
+          </dl>
+        </section>
+        <section className="tile">
+          <div className="tile-head" style={{ ["--hue" as string]: "var(--brand)" }}><span className="squircle"><Images /></span>Recent X-rays</div>
+          <RecentXrays studies={summary?.studies ?? []} onOpen={onOpen} limit={4} />
+        </section>
+      </aside>
+      </div>
       <NewPatient open={newOpen} onClose={() => setNewOpen(false)} onCreated={(id) => { setNewOpen(false); onOpen(id); }} />
     </div>
   );

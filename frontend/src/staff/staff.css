@@ -280,3 +280,57 @@ a.chip:hover { text-decoration: none; color: var(--focus); }
   .printable { position: absolute; inset: 0 auto auto 0; width: 100%; box-shadow: none; }
   .no-print { display: none !important; }
 }
+
+/* ---------- filling the wide screen ---------- */
+.metric-num.small { font-size: 40px; }
+.breakdown-tile { grid-column: span 2; display: grid; gap: 14px; align-content: start; }
+.week-tile, .recent-tile { display: grid; gap: 14px; align-content: start; }
+.recent-tile { grid-column: 1 / -1; }
+
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; align-items: end; height: 170px; }
+.week-col { display: grid; grid-template-rows: 18px 1fr auto; justify-items: center; gap: 6px; height: 100%; }
+.week-n { font-weight: 700; font-size: 13px; color: var(--text-2); }
+.week-track { position: relative; width: 100%; max-width: 34px; height: 100%; border-radius: 10px; background: var(--fill); overflow: hidden; }
+.week-bar { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 10px; background: color-mix(in srgb, var(--hue-orange) 55%, #fff); }
+.week-col.today .week-bar { background: var(--hue-orange); }
+.week-col.today .caption { color: var(--text); font-weight: 700; }
+
+.breakdown { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 26px; }
+.breakdown li { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.bd-body { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.bd-top { display: flex; justify-content: space-between; gap: 8px; }
+.bd-top .headline { font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-track { height: 7px; border-radius: var(--r-pill); background: var(--fill); overflow: hidden; }
+.bd-track span { display: block; height: 100%; border-radius: inherit; }
+
+.xray-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+.xray-card { display: grid; gap: 4px; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.xray-thumb { position: relative; display: block; aspect-ratio: 2 / 1; border-radius: 14px; overflow: hidden; background: var(--film); margin-bottom: 6px; }
+.xray-thumb img { width: 100%; height: 100%; object-fit: cover; transition: transform 300ms cubic-bezier(.2, .7, .2, 1), opacity 200ms; opacity: 0.92; }
+.xray-card:hover .xray-thumb img { transform: scale(1.04); opacity: 1; }
+.xray-badge { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: var(--r-pill); background: var(--brand); color: #fff; font-size: 11.5px; font-weight: 750; }
+
+/* list on the left, context on the right */
+.split-page { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 22px; align-items: start; }
+.split-side { position: sticky; top: 20px; display: grid; gap: 16px; }
+.split-side .xray-strip { grid-template-columns: 1fr 1fr; }
+.stats { margin: 6px 0 0; display: grid; gap: 0; }
+.stats div { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.stats div:last-child { border-bottom: 0; }
+.stats dt { color: var(--text-2); font-weight: 550; }
+.stats dd { margin: 0; font-size: 26px; font-weight: 900; }
+.requests-split { grid-template-columns: minmax(0, 1fr) 430px; margin-top: 4px; }
+.requests-split .list-section:first-child { margin-top: 20px; }
+.detail-panel { top: 20px; }
+.detail-card { background: var(--bg); border-radius: 26px; box-shadow: inset 0 0 0 1px var(--line); max-height: calc(100vh - 40px); display: flex; flex-direction: column; overflow: hidden; }
+.detail-card .sheet-body { padding-top: 20px; }
+.link-row.selected { background: color-mix(in srgb, var(--focus) 7%, #fff); box-shadow: inset 3px 0 0 var(--focus); }
+
+@media (max-width: 1180px) {
+  .split-page { grid-template-columns: 1fr; }
+  .split-side { position: static; }
+  .breakdown-tile { grid-column: auto; }
+  .breakdown { grid-template-columns: 1fr; }
+}
+.sheet-body { grid-auto-rows: max-content; } /* groups clip their overflow, so keep each at its natural height */
+.requests-split { margin-top: 0; }

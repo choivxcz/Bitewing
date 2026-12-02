@@ -144,7 +144,8 @@ def test_xray_flow_with_fake_models(staff_client, monkeypatch):
     assert staff_client.get(f"/api/images/{study['image_file']}").status_code == 200
     summary = staff_client.get("/api/summary").json()
     mine = next(s for s in summary["studies"] if s["study_id"] == study["id"])
-    assert mine == {**mine, "patient_name": "Maria Santos", "total": 1, "pending": 0, "confirmed": 1}
+    assert mine == {**mine, "patient_name": "Maria Santos", "total": 1, "pending": 0, "confirmed": 1, "image_file": study["image_file"]}
+    assert summary["findings_by_label"]["Dental Caries"] >= 1 and summary["patient_count"] >= 1
     assert TestClient(main.app, base_url="https://testserver").get("/api/summary").status_code == 401
 
 

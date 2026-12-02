@@ -231,15 +231,22 @@ def summary(user: Staff):
     with db.connect() as c:
         by_urgency = c.execute("SELECT urgency, COUNT(*) AS n FROM triage WHERE status IN ('new', 'contacted') GROUP BY urgency").fetchall()
         new = c.execute("SELECT COUNT(*) FROM triage WHERE status = 'new'").fetchone()[0]
-        rows = c.execute("SELECT s.id, s.patient_id, s.findings_json, s.created_at, p.name FROM studies s "
+        rows = c.execute("SELECT s.id, s.patient_id, s.image_file, s.findings_json, s.created_at, p.name FROM studies s "
                          "JOIN patients p ON p.id = s.patient_id ORDER BY s.created_at DESC LIMIT 50").fetchall()
-    studies = []
+        # request times for the last 8 days; the browser groups them by its own local day
+        recent = [r[0] for r in c.execute("SELECT created_at FROM triage WHERE created_at > ?", (db.now() - 8 * 86400,))]
+        patients = c.execute("SELECT COUNT(*) FROM patients").fetchone()[0]
+    studies, by_label = [], {}
     for r in rows:
         findings = json.loads(r["findings_json"])
+        for f in findings:
+            if f["status"] != "rejected":
+                by_label[f["label"]] = by_label.get(f["label"], 0) + 1
         studies.append({"study_id": r["id"], "patient_id": r["patient_id"], "patient_name": r["name"], "created_at": r["created_at"],
-                        "total": len(findings), "pending": sum(f["status"] == "pending" for f in findings),
+                        "image_file": r["image_file"], "total": len(findings), "pending": sum(f["status"] == "pending" for f in findings),
                         "confirmed": sum(f["status"] == "confirmed" for f in findings)})
-    return {"open_by_urgency": {r["urgency"]: r["n"] for r in by_urgency}, "new_requests": new, "studies": studies}
+    return {"open_by_urgency": {r["urgency"]: r["n"] for r in by_urgency}, "new_requests": new, "studies": studies,
+            "findings_by_label": by_label, "request_times": recent, "patient_count": patients}
 
 
 # ---------------------------------------------------------------- patient self-triage (public)

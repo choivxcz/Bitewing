@@ -1,11 +1,12 @@
 import { motion } from "motion/react";
-import { ChevronRight, Inbox, ScanLine, UserPlus } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronRight, Images, Inbox, ScanLine, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Summary, TriageRequest, User } from "../lib/api";
 import { api } from "../lib/api";
 import { URGENCY, URGENCY_ORDER } from "../lib/dental";
 import { ago, greeting } from "../lib/format";
 import { ReviewRing } from "./ArchChart";
+import { FindingsBreakdown, RecentXrays, WeekChart } from "./Insights";
 import { Avatar } from "./Patients";
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { type: "spring" as const, stiffness: 260, damping: 28, delay: i * 0.06 } });
@@ -68,8 +69,23 @@ export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] 
 
         <motion.button className="tile tile-link quick-tile" onClick={() => go("patients")} {...rise(3)} style={{ ["--hue" as string]: "var(--hue-blue)" }}>
           <div className="tile-head"><span className="squircle"><UserPlus /></span>Patients<span className="end">Open<ChevronRight size={16} /></span></div>
-          <p className="muted">Find a record, add a new patient, or upload a panoramic X-ray.</p>
+          <div className="metric"><span className="round num metric-num small">{summary?.patient_count ?? "–"}</span><span className="muted">patients on file</span></div>
         </motion.button>
+
+        <motion.div className="tile week-tile" {...rise(4)} style={{ ["--hue" as string]: "var(--hue-orange)" }}>
+          <div className="tile-head"><span className="squircle"><CalendarDays /></span>Requests this week</div>
+          <WeekChart times={summary?.request_times ?? []} />
+        </motion.div>
+
+        <motion.div className="tile breakdown-tile" {...rise(5)} style={{ ["--hue" as string]: "var(--hue-violet)" }}>
+          <div className="tile-head"><span className="squircle"><ChartColumn /></span>What the AI is finding<span className="end">Last {all.length} X-ray{all.length === 1 ? "" : "s"}</span></div>
+          <FindingsBreakdown counts={summary?.findings_by_label ?? {}} />
+        </motion.div>
+
+        <motion.div className="tile recent-tile" {...rise(6)} style={{ ["--hue" as string]: "var(--hue-blue)" }}>
+          <div className="tile-head"><span className="squircle"><Images /></span>Recent X-rays</div>
+          <RecentXrays studies={all} onOpen={(id) => go("patients", id)} />
+        </motion.div>
       </div>
     </div>
   );

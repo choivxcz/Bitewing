@@ -25,7 +25,10 @@ export interface TriageResult { ref: number; urgency: Urgency; reasons: string[]
 export interface Summary {
   open_by_urgency: Partial<Record<Urgency, number>>;
   new_requests: number;
-  studies: { study_id: number; patient_id: number; patient_name: string; created_at: number; total: number; pending: number; confirmed: number }[];
+  studies: { study_id: number; patient_id: number; patient_name: string; created_at: number; image_file: string; total: number; pending: number; confirmed: number }[];
+  findings_by_label: Record<string, number>;
+  request_times: number[];
+  patient_count: number;
 }
 
 export class ApiError extends Error {

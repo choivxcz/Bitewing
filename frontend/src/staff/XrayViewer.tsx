@@ -129,7 +129,7 @@ export const XrayViewer = forwardRef<ViewerHandle, Props>(function XrayViewer({ 
   const focusOn = active != null || selectedTooth != null;
   return (
     <div className="film-card">
-      <div className="film-frame" ref={frameRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+      <div className="film-frame" data-lenis-prevent ref={frameRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove}
         onPointerUp={endDrag} onPointerCancel={endDrag} onDoubleClick={onDoubleClick}>
         <img ref={imgRef} src={imageUrl(study.image_file)} alt="Panoramic X-ray" draggable={false} onLoad={() => apply()}
           style={{ filter: `brightness(${look.brightness}%) contrast(${look.contrast}%)${look.invert ? " invert(1)" : ""}` }} />
