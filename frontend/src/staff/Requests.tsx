@@ -1,13 +1,14 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight, Inbox, Phone, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Inbox, Link, ListOrdered, Phone, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { RequestStatus, TriageRequest, Urgency } from "../lib/api";
+import type { RequestStatus, Summary, TriageRequest, Urgency } from "../lib/api";
 import { api, imageUrl } from "../lib/api";
 import { URGENCY, URGENCY_ORDER, capitalize } from "../lib/dental";
 import { ago, fmtTime } from "../lib/format";
 import { PhotoCheck } from "../shared/Brand";
 import { Segmented } from "../shared/Segmented";
 import { useToast } from "../shared/Toasts";
+import { PatientLink, UrgencyGuide, WeekChart } from "./Insights";
 import { Avatar } from "./Patients";
 import { SideSheet } from "./Sheet";
 
@@ -40,6 +41,8 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
 
   // wide screens show the selected request beside the list; narrow ones slide it in as a sheet
   const wide = useWide();
+  const [summary, setSummary] = useState<Summary | null>(null);
+  useEffect(() => { if (wide) api<Summary>("/api/summary").then(setSummary).catch(() => {}); }, [wide, queue]);
   const shown = open ?? (wide ? sections[0]?.[1][0] ?? null : null);
 
   return (
@@ -85,6 +88,23 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
         </section>
       ))}
       </div>
+      {wide && !shown && (
+        <aside className="split-side">
+          <section className="tile" style={{ ["--hue" as string]: "var(--hue-orange)" }}>
+            <div className="tile-head"><span className="squircle"><CalendarDays /></span>Requests this week</div>
+            <WeekChart times={summary?.request_times ?? []} />
+          </section>
+          <section className="tile" style={{ ["--hue" as string]: "var(--hue-red)" }}>
+            <div className="tile-head"><span className="squircle"><ListOrdered /></span>How urgency is decided</div>
+            <UrgencyGuide />
+          </section>
+          <section className="tile" style={{ ["--hue" as string]: "var(--hue-blue)" }}>
+            <div className="tile-head"><span className="squircle"><Link /></span>Patient page</div>
+            <p className="caption">Share this link or put it on your website. Patients answer a few questions and can add a photo.</p>
+            <PatientLink onCopied={() => toast("Link copied")} />
+          </section>
+        </aside>
+      )}
       {wide && shown && (
         <aside className="split-side detail-panel" aria-label={`Request from ${shown.name}`}>
           <motion.div key={shown.id} className="detail-card" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}>

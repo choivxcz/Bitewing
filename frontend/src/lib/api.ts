@@ -59,3 +59,14 @@ export async function api<T>(path: string, opts: { method?: string; json?: unkno
 }
 
 export const imageUrl = (file: string) => `/api/images/${file}`;
+
+/** What tools/report.py measured for one model on images it was not trained on. Rates are 0..1 or null when undefined. */
+export interface ClassScore { name: string; support: number; ap50: number | null; ap50_ci: [number, number] | null; precision: number | null; recall: number | null; f1: number | null; tp: number; fp: number; fn: number }
+export interface ModelScore {
+  title: string; source: string; license: string; url: string; also?: { source: string; note: string; url: string }; split: "test" | "val"; held_out: boolean; images: number;
+  splits: { train: number; val: number; test: number }; conf: number; map50: number; map50_ci: [number, number] | null; ms_per_image: number | null;
+  overall: { precision: number | null; recall: number | null; f1: number | null; tp: number; fp: number; fn: number };
+  classes: ClassScore[]; sweep: { t: number; precision: number | null; recall: number | null; f1: number | null }[];
+  confusion: { labels: string[]; matrix: number[][] };
+}
+export interface ModelReport { generated_at?: string; device?: string; iou?: number; models: Partial<Record<"teeth" | "findings" | "photo", ModelScore>> }

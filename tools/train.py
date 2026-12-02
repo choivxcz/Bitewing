@@ -8,6 +8,7 @@ Defaults fit a 6 GB laptop GPU (RTX 4050). Lower --batch if you run out of GPU m
 --scratch skips torchvision's COCO starting weights (much lower accuracy, see README "Licenses").
 """
 import argparse
+import json
 import math
 import sys
 import time
@@ -17,7 +18,9 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 from torch.utils.data import DataLoader, Dataset
+from torch.nn import functional as nnF
 from torchvision import tv_tensors
+from torchvision.models.detection import roi_heads
 from torchvision.transforms import v2
 from torchvision.transforms.v2 import functional as F
 
@@ -59,6 +62,16 @@ class YoloDataset(Dataset):
         self.labels = root / "labels" / split
         self.masks = masks
         self.tf = v2.Compose([v2.RandomHorizontalFlip(flip), v2.ColorJitter(0.25, 0.25)]) if train else None
+        # partial.json: {"file name prefix": [classes those images label]}; other classes are unknown there, not absent
+        self.known = {}
+        if (root / "partial.json").exists():
+            classes = (root / "classes.txt").read_text().splitlines()
+            partial = json.loads((root / "partial.json").read_text())
+            self.known = {pre: torch.tensor([True] + [c in names for c in classes]) for pre, names in partial.items()}
+            self.all_known = torch.ones(len(classes) + 1, dtype=torch.bool)
+
+    def known_for(self, stem):
+        return next((k for pre, k in self.known.items() if stem.startswith(pre)), self.all_known)
 
     def __len__(self):
         return len(self.images)
@@ -87,7 +100,38 @@ class YoloDataset(Dataset):
         b = target["boxes"]
         ok = ((b[:, 2] - b[:, 0]) > 1) & ((b[:, 3] - b[:, 1]) > 1)  # torchvision rejects zero-size boxes
         target = {k: v[ok] for k, v in target.items()}
+        if self.known:
+            target["known"] = self.known_for(self.images[i].stem)
         return F.to_dtype(image, torch.float32, scale=True), target
+
+
+def use_partial_label_loss(model):
+    """For images whose dataset labels only some classes (DENTEX), a proposal on no labelled box is scored as
+    "background OR any class this image does not label", so an unlabelled root canal there is never taught as nothing.
+    With every class known this equals the usual cross-entropy."""
+    heads, sample, plain = model.roi_heads, model.roi_heads.select_training_samples, roi_heads.fastrcnn_loss
+    state = {}
+
+    def select(proposals, targets):
+        out = sample(proposals, targets)
+        state["known"] = torch.cat([t["known"].expand(len(lab), -1) for t, lab in zip(targets, out[2])])
+        return out
+
+    def loss(class_logits, box_regression, labels, regression_targets):
+        _, box_loss = plain(class_logits, box_regression, labels, regression_targets)
+        return partial_ce(class_logits, torch.cat(labels), state["known"]), box_loss
+
+    heads.select_training_samples = select
+    roi_heads.fastrcnn_loss = loss  # RoIHeads.forward looks this name up in its module on every call
+
+
+def partial_ce(logits, labels, known):
+    logp = nnF.log_softmax(logits, -1)
+    allowed = ~known
+    allowed[:, 0] = True  # background, plus every class this image does not label
+    bg = -torch.logsumexp(logp.masked_fill(~allowed, float("-inf")), -1)
+    pos = -logp.gather(1, labels[:, None]).squeeze(1)
+    return torch.where(labels > 0, pos, bg).mean()
 
 
 def collate(batch):
@@ -101,7 +145,7 @@ def evaluate(model, loader, device, n_classes):
     for images, targets in loader:
         for out, t in zip(model([im.to(device) for im in images]), targets):
             preds.append({k: out[k].cpu() for k in ("boxes", "scores", "labels")})
-            gts.append({"boxes": t["boxes"].as_subclass(torch.Tensor), "labels": t["labels"]})
+            gts.append({"boxes": t["boxes"].as_subclass(torch.Tensor), **{k: t[k] for k in ("labels", "known") if k in t}})
     model.train()
     per_class = vision.ap50(preds, gts, n_classes)
     seen = [v for v in per_class.values() if v is not None]
@@ -138,6 +182,9 @@ def main():
     print(f"{a.kind}: {len(train_ds)} train / {len(val_ds)} val images, {len(classes)} classes, {device}")
 
     model = vision.build(meta, pretrained=not a.scratch).to(device)
+    if train_ds.known:
+        use_partial_label_loss(model)
+        print("partial labels: " + ", ".join(f"{p}* images label {int(k.sum()) - 1} classes" for p, k in train_ds.known.items()))
     params = [p for p in model.parameters() if p.requires_grad]
     lr = a.lr * batch / 16  # linear scaling from the usual batch-16 recipe
     opt = torch.optim.SGD(params, lr=lr, momentum=0.9, weight_decay=1e-4)

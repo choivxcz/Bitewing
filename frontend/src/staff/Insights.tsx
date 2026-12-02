@@ -1,7 +1,8 @@
 import { motion } from "motion/react";
-import type { Summary } from "../lib/api";
+import { Copy } from "lucide-react";
+import type { ModelReport, Summary } from "../lib/api";
 import { imageUrl } from "../lib/api";
-import { FINDING_ORDER, kind } from "../lib/dental";
+import { FINDING_ORDER, URGENCY, URGENCY_ORDER, kind } from "../lib/dental";
 import { ago } from "../lib/format";
 
 /** Requests received on each of the last seven days, grouped by the viewer's local day. */
@@ -73,5 +74,59 @@ export function RecentXrays({ studies, onOpen, limit = 6 }: { studies: Summary["
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Each model's overall score on images it never trained on (from tools/report.py). */
+export function AiScores({ report }: { report: ModelReport | null }) {
+  const models = (["findings", "teeth", "photo"] as const).map((k) => report?.models[k]).filter((m) => m !== undefined);
+  if (report && !models.length) return <p className="faint">No score yet. Run tools/report.py on the server.</p>;
+  return (
+    <>
+      <ul className="breakdown single">
+        {models.map((m) => (
+          <li key={m.title}>
+            <span className="bd-body">
+              <span className="bd-top"><span className="headline">{m.title}</span><span className="num faint">{Math.round(m.map50 * 100)}%</span></span>
+              <span className="bd-track"><motion.span style={{ background: "var(--hue-violet)" }} initial={{ width: 0 }} animate={{ width: `${m.map50 * 100}%` }}
+                transition={{ type: "spring", stiffness: 120, damping: 22, delay: 0.3 }} /></span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="caption">Scored on images the models never trained on. You confirm every finding.</p>
+    </>
+  );
+}
+
+// Mirrors the rules in app/ml.py triage(): the highest level any answer reaches wins.
+const RULES: Record<string, string> = {
+  emergency: "Trouble breathing or swallowing",
+  urgent: "Face or jaw swollen, fever, broken or knocked-out tooth, bleeding that won't stop, pain 7 or more",
+  soon: "Pain 4 to 6, swollen gums, or the photo check sees a possible cavity",
+  routine: "None of the above",
+};
+
+/** How a patient's answers turn into an urgency level. */
+export function UrgencyGuide() {
+  return (
+    <ul className="urgency-guide">
+      {URGENCY_ORDER.map((u) => (
+        <li key={u} style={{ ["--hue" as string]: URGENCY[u].color }}>
+          <span className="dot" /><span className="row-body"><span className="headline">{URGENCY[u].word}</span><span className="caption">{RULES[u]}</span></span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The public page patients use to send a request, with a copy button. */
+export function PatientLink({ onCopied }: { onCopied(): void }) {
+  const url = `${location.origin}/`;
+  return (
+    <div className="patient-link">
+      <span className="num one-line">{url}</span>
+      <button className="icon-btn" aria-label="Copy link" title="Copy link" onClick={() => navigator.clipboard.writeText(url).then(onCopied)}><Copy size={17} /></button>
+    </div>
   );
 }

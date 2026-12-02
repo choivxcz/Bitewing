@@ -9,6 +9,8 @@ MODELS = {
     "findings": MODEL_DIR / "findings.pt",  # PanoraDent (CC BY 4.0): 7 X-ray findings
     "photo": MODEL_DIR / "photo.pt",        # AlphaDent (CC BY 4.0): 4 classes, with outlines
 }
+# Minimum confidence the app shows a detection at. tools/report.py scores the models at these same values.
+CONF = {"teeth": 0.5, "findings": 0.35, "photo": 0.4}
 TEETH_INPUT = 640  # UFBA-425 X-rays are squashed to 640x640, so the teeth model sees them that way too
 _lock = threading.Lock()  # one inference at a time: keeps a 6 GB GPU from running out of memory
 
@@ -73,8 +75,8 @@ def assign_teeth(findings, teeth, min_overlap=0.3):
 def analyze_xray(img):
     rgb = img.convert("RGB")
     # boxes come back as fractions of the image, so they are valid on the unsquashed X-ray too
-    raw_teeth = _predict("teeth", rgb.resize((TEETH_INPUT, TEETH_INPUT)), conf=0.5)
-    findings = _predict("findings", rgb, conf=0.35)
+    raw_teeth = _predict("teeth", rgb.resize((TEETH_INPUT, TEETH_INPUT)), conf=CONF["teeth"])
+    findings = _predict("findings", rgb, conf=CONF["findings"])
     best = {}
     for t in raw_teeth:  # keep the most confident box per tooth number
         fdi = FDI[t["cls"]]
@@ -117,7 +119,7 @@ def patient_report(patient_name, findings):
 # ---------------------------------------------------------------- phone photos
 
 def analyze_photo(img):
-    out = _predict("photo", img.convert("RGB"), conf=0.4)
+    out = _predict("photo", img.convert("RGB"), conf=CONF["photo"])
     return [f for f in out if f.get("polygon")]
 
 

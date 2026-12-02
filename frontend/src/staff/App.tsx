@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { House, Inbox, Keyboard, LogOut, Search, Upload, UserPlus, Users } from "lucide-react";
+import { House, Inbox, Keyboard, LogOut, Search, ShieldCheck, Upload, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PatientRow, TriageRequest, User } from "../lib/api";
 import { ApiError, api } from "../lib/api";
@@ -7,11 +7,12 @@ import { initials } from "../lib/format";
 import { ToothMark } from "../shared/Brand";
 import { useToast } from "../shared/Toasts";
 import { PatientList, PatientPage } from "./Patients";
+import { Report } from "./Report";
 import { Requests } from "./Requests";
 import { Modal } from "./Sheet";
 import { Today } from "./Today";
 
-type View = "today" | "patients" | "requests";
+export type View = "today" | "patients" | "requests" | "report";
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -91,6 +92,7 @@ function Shell({ user }: { user: User }) {
     { v: "today", label: "Today", icon: <House />, hue: "var(--brand)" },
     { v: "patients", label: "Patients", icon: <Users />, hue: "var(--hue-blue)" },
     { v: "requests", label: "Requests", icon: <Inbox />, hue: "var(--hue-orange)", badge: newCount },
+    { v: "report", label: "AI report", icon: <ShieldCheck />, hue: "var(--hue-violet)" },
   ];
   const signOut = async () => { await api("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); };
 
@@ -126,6 +128,7 @@ function Shell({ user }: { user: User }) {
               ? <PatientPage id={patientId} onBack={() => go("patients")} />
               : <PatientList onOpen={(id) => go("patients", id)} newOpen={newPatient} setNewOpen={setNewPatient} />)}
             {view === "requests" && <Requests queue={queue} reload={reloadQueue} />}
+            {view === "report" && <Report />}
           </motion.div>
         </AnimatePresence>
       </main>
@@ -156,6 +159,7 @@ function Palette({ open, onClose, go, patientId, actions }: {
   const commands = [
     { label: "Go to Today", icon: <House />, run: () => go("today") },
     { label: "Go to Requests", icon: <Inbox />, run: () => go("requests") },
+    { label: "How reliable is the AI?", icon: <ShieldCheck />, run: () => go("report") },
     { label: "Add a new patient", icon: <UserPlus />, run: actions.newPatient },
     patientId != null && { label: "Upload an X-ray for this patient", icon: <Upload />, run: () => (document.getElementById("upload-btn") as HTMLButtonElement | null)?.click() },
     { label: "Keyboard shortcuts", icon: <Keyboard />, run: actions.help },

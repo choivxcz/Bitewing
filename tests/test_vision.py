@@ -54,3 +54,19 @@ def test_dataset_builds_masks(tmp_path):
     img, t = YoloDataset(tmp_path, "train", masks=True, flip=0, train=False)[0]
     assert img.shape == (3, 40, 80) and img.max() <= 1
     assert t["labels"].tolist() == [3] and t["masks"].shape == (1, 40, 80) and t["masks"].sum() > 0
+
+
+def test_unlabelled_classes_are_skipped():
+    gt = {"boxes": torch.tensor([[0., 0, 10, 10]]), "labels": torch.tensor([1]), "known": torch.tensor([True, True, False])}
+    pred = {"boxes": torch.tensor([[0., 0, 10, 10], [50, 50, 60, 60]]), "scores": torch.tensor([0.9, 0.8]), "labels": torch.tensor([1, 2])}
+    assert vision.ap50([pred], [gt], 2) == {0: 1.0, 1: None}  # the class-2 box is neither a hit nor a false alarm
+
+
+def test_partial_label_loss_matches_cross_entropy_when_everything_is_known():
+    from tools.train import partial_ce
+    logits, labels = torch.randn(6, 4), torch.tensor([0, 1, 0, 3, 0, 2])
+    every = torch.ones(6, 4, dtype=torch.bool)
+    assert torch.allclose(partial_ce(logits, labels, every), torch.nn.functional.cross_entropy(logits, labels))
+    # class 3 unknown: a background proposal that looks like class 3 costs nothing extra
+    logits = torch.tensor([[0.0, 0, 0, 10]]); known = torch.tensor([[True, True, True, False]])
+    assert partial_ce(logits, torch.tensor([0]), known) < 0.01 < partial_ce(logits, torch.tensor([0]), torch.ones(1, 4, dtype=torch.bool))

@@ -76,38 +76,51 @@ def predict(model, meta, img, conf=0.4):
     return results
 
 
+def match(pred, gt, num_classes, iou=0.5):
+    """One image, class by class: [(score, is_hit)] for each prediction (highest score claims a box first)
+    and the number of ground-truth boxes. pred: {"boxes", "scores", "labels"}; gt: {"boxes", "labels"} (labels 1..n),
+    plus optional "known" (bool per class, index 0 = background): a class the image's dataset never labels is skipped."""
+    out = {}
+    for c in range(1, num_classes + 1):
+        if "known" in gt and not gt["known"][c]:
+            out[c - 1] = ([], 0)
+            continue
+        gb = gt["boxes"][gt["labels"] == c]
+        pm = pred["labels"] == c
+        pb, ps = pred["boxes"][pm], pred["scores"][pm]
+        used = torch.zeros(len(gb), dtype=torch.bool)
+        ious = torchvision.ops.box_iou(pb, gb) if len(pb) and len(gb) else None
+        scored = []
+        for j in ps.argsort(descending=True).tolist():
+            hit = False
+            if ious is not None:
+                cand = ious[j].clone()
+                cand[used] = -1
+                k = int(cand.argmax())
+                if cand[k] >= iou:
+                    used[k], hit = True, True
+            scored.append((float(ps[j]), hit))
+        out[c - 1] = (scored, len(gb))
+    return out
+
+
+def average_precision(scored, n_gt):
+    """All-point interpolated AP from [(score, is_hit)] over a whole set, or None when n_gt is 0."""
+    if n_gt == 0:
+        return None
+    if not scored:
+        return 0.0
+    hits = np.array([h for _, h in sorted(scored, key=lambda t: -t[0])])
+    tp, fp = np.cumsum(hits), np.cumsum(~hits)
+    recall = np.concatenate([[0], tp / n_gt, [1]])
+    precision = np.concatenate([[1], tp / np.maximum(tp + fp, 1), [0]])
+    precision = np.maximum.accumulate(precision[::-1])[::-1]
+    return float(np.sum((recall[1:] - recall[:-1]) * precision[1:]))
+
+
 def ap50(preds, gts, num_classes):
     """Average precision at IoU 0.5, per class (all-point interpolation, as in Pascal VOC / COCO AP50).
-    preds: per image {"boxes": Tensor[N,4], "scores": Tensor[N], "labels": Tensor[N]} (labels 1..num_classes)
-    gts:   per image {"boxes": Tensor[M,4], "labels": Tensor[M]}
     Returns {class_index: AP or None when the class never appears in gts}."""
-    result = {}
-    for c in range(1, num_classes + 1):
-        scored, n_gt = [], 0
-        for p, g in zip(preds, gts):
-            gb = g["boxes"][g["labels"] == c]
-            n_gt += len(gb)
-            pm = p["labels"] == c
-            pb, ps = p["boxes"][pm], p["scores"][pm]
-            used = torch.zeros(len(gb), dtype=torch.bool)
-            iou = torchvision.ops.box_iou(pb, gb) if len(pb) and len(gb) else None
-            for j in ps.argsort(descending=True).tolist():
-                hit = False
-                if iou is not None:
-                    cand = iou[j].clone()
-                    cand[used] = -1
-                    k = int(cand.argmax())
-                    if cand[k] >= 0.5:
-                        used[k], hit = True, True
-                scored.append((float(ps[j]), hit))
-        if n_gt == 0:
-            result[c - 1] = None
-            continue
-        scored.sort(key=lambda t: -t[0])
-        tp = np.cumsum([s[1] for s in scored]) if scored else np.array([])
-        fp = np.cumsum([not s[1] for s in scored]) if scored else np.array([])
-        recall = np.concatenate([[0], tp / n_gt, [1]]) if scored else np.array([0, 1])
-        precision = np.concatenate([[1], tp / np.maximum(tp + fp, 1), [0]]) if scored else np.array([1, 0])
-        precision = np.maximum.accumulate(precision[::-1])[::-1]
-        result[c - 1] = float(np.sum((recall[1:] - recall[:-1]) * precision[1:]))
-    return result
+    per_image = [match(p, g, num_classes) for p, g in zip(preds, gts)]
+    return {c: average_precision([s for m in per_image for s in m[c][0]], sum(m[c][1] for m in per_image))
+            for c in range(num_classes)}

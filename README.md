@@ -55,12 +55,13 @@ You train all three yourself, so you own the results.
 .venv\Scripts\python tools\train.py teeth           # each run prints its validation score (mAP50) per epoch
 .venv\Scripts\python tools\train.py findings        # and the score on PanoraDent's held-out test set at the end
 .venv\Scripts\python tools\train.py photo
+.venv\Scripts\python tools\report.py                # scores all three on unseen images -> models/report.json (the "AI report" page)
 ```
 
 | File in `models/` | What it does | Trained on | Model |
 |---|---|---|---|
 | `teeth.pt` | Numbers 32 teeth on a panoramic X-ray | UFBA-425, 425 X-rays | Faster R-CNN |
-| `findings.pt` | Finds 7 findings on a panoramic X-ray | PanoraDent, 1,295 X-rays | Faster R-CNN |
+| `findings.pt` | Finds 7 findings on a panoramic X-ray | PanoraDent, 1,295 X-rays, plus DENTEX's 705 for root infections and impacted wisdom teeth | Faster R-CNN |
 | `photo.pt` | Outlines abrasion, fillings, crowns and caries in phone photos | AlphaDent, 1,320 photos | Mask R-CNN |
 
 On an RTX 4050 (6 GB), expect roughly 1 to 3 hours per model. If you run out of GPU memory, lower `--batch`.
@@ -102,6 +103,7 @@ Everything Bitewing uses allows commercial use. Some licenses ask you to give cr
 |---|---|---|
 | Bitewing code (this repo) | yours | |
 | PanoraDent dataset ([Mendeley](https://data.mendeley.com/datasets/2w8ppb94s4)) | CC BY 4.0 | Credit the authors (Data in Brief article) |
+| DENTEX dataset ([Zenodo](https://zenodo.org/records/7812323)) | CC BY 4.0 | Credit Hamamci et al. (DENTEX, arXiv 2305.19112) |
 | UFBA-425 dataset ([Figshare](https://figshare.com/articles/dataset/UFBA-425/29827475)) | CC BY 4.0 | Credit the authors (OralBBNet, arXiv 2406.03747) |
 | AlphaDent dataset ([Zenodo](https://zenodo.org/records/16582489)) | CC BY 4.0 | Credit Sosnin et al., 2025 |
 | PyTorch, torchvision | BSD-3-Clause | Keep their license notice |
@@ -110,7 +112,7 @@ Everything Bitewing uses allows commercial use. Some licenses ask you to give cr
 
 Credit line to put on an "About" page or in your report:
 
-> Trained on PanoraDent, UFBA-425 and AlphaDent (all CC BY 4.0). Built with PyTorch and torchvision.
+> Trained on PanoraDent, DENTEX, UFBA-425 and AlphaDent (all CC BY 4.0). Built with PyTorch and torchvision.
 
 Two things to know:
 - **Starting weights:** training starts from torchvision's COCO-pretrained detectors. torchvision's code is

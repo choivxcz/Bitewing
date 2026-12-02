@@ -98,6 +98,7 @@ def test_staff_routes_need_sign_in():
     c = TestClient(main.app, base_url="https://testserver")
     assert c.get("/api/patients").status_code == 401
     assert c.get("/api/triage").status_code == 401
+    assert c.get("/api/model-report").status_code == 401
     assert c.get("/api/images/" + "a" * 32 + ".png").status_code == 401
 
 
@@ -120,6 +121,10 @@ def test_login_lockout():
         assert c.post("/api/login", json={"username": "nobody", "password": "x"}, headers=H).status_code == 401
     assert c.post("/api/login", json={"username": "nobody", "password": "x"}, headers=H).status_code == 429
     security.login_failures.hits.clear()
+
+
+def test_model_report_is_a_json_object(staff_client):
+    assert "models" in staff_client.get("/api/model-report").json()
 
 
 def test_image_names_are_validated(staff_client):

@@ -1,18 +1,20 @@
 import { motion } from "motion/react";
-import { CalendarDays, ChartColumn, ChevronRight, Images, Inbox, ScanLine, UserPlus } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronRight, Images, Inbox, ScanLine, ShieldCheck, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Summary, TriageRequest, User } from "../lib/api";
+import type { ModelReport, Summary, TriageRequest, User } from "../lib/api";
 import { api } from "../lib/api";
 import { URGENCY, URGENCY_ORDER } from "../lib/dental";
 import { ago, greeting } from "../lib/format";
 import { ReviewRing } from "./ArchChart";
-import { FindingsBreakdown, RecentXrays, WeekChart } from "./Insights";
+import { AiScores, FindingsBreakdown, RecentXrays, WeekChart } from "./Insights";
 import { Avatar } from "./Patients";
 
 const rise = (i: number) => ({ initial: { opacity: 0, y: 14 }, animate: { opacity: 1, y: 0 }, transition: { type: "spring" as const, stiffness: 260, damping: 28, delay: i * 0.06 } });
 
-export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] | null; go(view: "patients" | "requests", patientId?: number): void }) {
+export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] | null; go(view: "patients" | "requests" | "report", patientId?: number): void }) {
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [report, setReport] = useState<ModelReport | null>(null);
+  useEffect(() => { api<ModelReport>("/api/model-report").then(setReport).catch(() => {}); }, []);
   useEffect(() => { api<Summary>("/api/summary").then(setSummary).catch(() => setSummary(null)); }, [queue]);
 
   const open = queue ?? [];
@@ -37,6 +39,10 @@ export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] 
           <div className="urgency-bar" aria-hidden="true">
             {URGENCY_ORDER.map((u) => { const n = summary?.open_by_urgency[u] ?? 0; return n ? <span key={u} style={{ flex: n, background: URGENCY[u].color }} /> : null; })}
           </div>
+          {queue && !open.length && (
+            <div className="tile-empty"><span className="squircle lg"><Inbox /></span><span className="headline">No one waiting</span>
+              <span className="caption">Requests from the patient page land here, most urgent first.</span></div>
+          )}
           <ul className="mini-list">
             {open.slice(0, 3).map((t) => (
               <li key={t.id}><span className="dot" style={{ ["--hue" as string]: URGENCY[t.urgency].color }} /><b>{t.name}</b><span className="faint one-line">{t.reasons[0]}</span><span className="caption">{ago(t.created_at)}</span></li>
@@ -84,8 +90,13 @@ export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] 
 
         <motion.div className="tile recent-tile" {...rise(6)} style={{ ["--hue" as string]: "var(--hue-blue)" }}>
           <div className="tile-head"><span className="squircle"><Images /></span>Recent X-rays</div>
-          <RecentXrays studies={all} onOpen={(id) => go("patients", id)} />
+          <RecentXrays studies={all} onOpen={(id) => go("patients", id)} limit={3} />
         </motion.div>
+
+        <motion.button className="tile tile-link ai-tile" onClick={() => go("report")} {...rise(7)} style={{ ["--hue" as string]: "var(--hue-violet)" }}>
+          <div className="tile-head"><span className="squircle"><ShieldCheck /></span>How reliable is the AI<span className="end">Report<ChevronRight size={16} /></span></div>
+          <AiScores report={report} />
+        </motion.button>
       </div>
     </div>
   );

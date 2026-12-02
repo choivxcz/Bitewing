@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronLeft, ChevronRight, ImagePlus, Images, Phone, Plus, Search, UserRound, Upload, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImagePlus, Images, Phone, Plus, Search, ShieldCheck, UserRound, Upload, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Patient, PatientRow, Study, Summary } from "../lib/api";
+import type { Patient, PatientRow, Study, ModelReport, Summary } from "../lib/api";
 import { api } from "../lib/api";
 import { age, avatarColor, fmtDate, initials } from "../lib/format";
 import { useToast } from "../shared/Toasts";
-import { RecentXrays } from "./Insights";
+import { AiScores, RecentXrays } from "./Insights";
 import { Modal } from "./Sheet";
 import { StudyView } from "./StudyView";
 import { ReadingFilm } from "./XrayViewer";
@@ -42,6 +42,8 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
 
   const [summary, setSummary] = useState<Summary | null>(null);
   useEffect(() => { api<Summary>("/api/summary").then(setSummary).catch(() => setSummary(null)); }, []);
+  const [report, setReport] = useState<ModelReport | null>(null);
+  useEffect(() => { api<ModelReport>("/api/model-report").then(setReport).catch(() => {}); }, []);
   const xrays = summary?.studies.length ?? 0;
 
   return (
@@ -85,6 +87,10 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
           </div>
         </section>
       ))}
+      <section className="tile main-xrays">
+        <div className="tile-head" style={{ ["--hue" as string]: "var(--brand)" }}><span className="squircle"><Images /></span>Recent X-rays<span className="end">{xrays >= 50 ? "50+" : xrays} on file</span></div>
+        <RecentXrays studies={summary?.studies ?? []} onOpen={onOpen} limit={6} />
+      </section>
       </div>
       <aside className="split-side">
         <section className="tile">
@@ -95,9 +101,9 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
             <div><dt>Waiting for your review</dt><dd className="round num" style={{ color: "var(--brand)" }}>{summary?.studies.filter((s) => s.pending > 0).length ?? "–"}</dd></div>
           </dl>
         </section>
-        <section className="tile">
-          <div className="tile-head" style={{ ["--hue" as string]: "var(--brand)" }}><span className="squircle"><Images /></span>Recent X-rays</div>
-          <RecentXrays studies={summary?.studies ?? []} onOpen={onOpen} limit={4} />
+        <section className="tile ai-tile">
+          <div className="tile-head" style={{ ["--hue" as string]: "var(--hue-violet)" }}><span className="squircle"><ShieldCheck /></span>How reliable is the AI</div>
+          <AiScores report={report} />
         </section>
       </aside>
       </div>

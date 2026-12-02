@@ -249,6 +249,13 @@ def summary(user: Staff):
             "findings_by_label": by_label, "request_times": recent, "patient_count": patients}
 
 
+@app.get("/api/model-report")
+def model_report(user: Staff):
+    """How each model scored on images it was not trained on (written by tools/report.py)."""
+    path = ml.MODEL_DIR / "report.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"models": {}}
+
+
 # ---------------------------------------------------------------- patient self-triage (public)
 
 @app.post("/api/triage")
