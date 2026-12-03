@@ -25,11 +25,12 @@ SCRIPT = {
     "title": "Meet Bitewing. It helps a small dental clinic look after people, from their first message all the way to the X-ray.",
     "patient": "It starts on the patient's phone. A quick photo of the sore tooth, how much it hurts, and a number to call back. That's it. No app to download.",
     "receipt": "Right away, they find out how soon to come in, and why. So someone with a swollen jaw isn't stuck waiting behind a routine check-up.",
-    "today": "At the clinic, the day starts here. Who's waiting for a call, and which X-rays still need a look.",
+    "today": "At the clinic, the day starts here. Who's waiting for a call, which X-rays still need a look, and how far to trust the AI.",
     "requests": "Requests are sorted by urgency. Open one, and you're a single tap away from calling them back.",
     "reading": "Drop in a panoramic X-ray, and Bitewing reads it in a couple of seconds. Every tooth gets numbered, and anything unusual is marked.",
     "review": "But the dentist still makes every call. Zoom in, check the finding, and confirm it, or set it aside.",
     "chart": "Confirmed findings fill in the tooth chart, and the ring shows how much is left to review. The patient gets a plain-language note to take home.",
+    "report": "And the AI shows its homework. Every model is scored on X-rays it never trained on, finding by finding, so the dentist knows where to trust it, and where to look twice.",
     "end": "Bitewing. Free, open source, and it runs on the clinic's own computer.",
 }
 LEAD = 0.45                     # quiet before each scene's first word

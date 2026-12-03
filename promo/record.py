@@ -193,8 +193,10 @@ async def record():
         async def today(t0):
             await until(t0, 1.6)
             await point(page, page.locator(".requests-tile .metric"), ms=900)
-            await until(t0, 4.2)
+            await until(t0, 3.6)
             await point(page, page.locator(".review-tile .review-row").first, ms=900)
+            await until(t0, 6.0)
+            await point(page, page.locator(".ai-tile"), ms=900)
         await scene("today", today)
 
         async def requests(t0):
@@ -202,9 +204,9 @@ async def record():
             await page.locator(".link-row").first.wait_for()
             await until(t0, 2.6)
             await click(page, page.locator(".link-row").first, ms=800)
-            await page.locator(".side-sheet").wait_for()
+            await page.locator(".detail-panel .call-card").wait_for()
             await until(t0, 5.0)
-            await point(page, page.locator(".call-card"), ms=800)
+            await point(page, page.locator(".detail-panel .call-card"), ms=800)
         await scene("requests", requests)
 
         await page.keyboard.press("Escape")
@@ -249,6 +251,21 @@ async def record():
             await asyncio.sleep(0.8)
             await point(page, page.locator(".note-tile .note"), ms=900)
         await scene("chart", chart)
+
+        async def report(t0):
+            await click(page, page.locator(".nav-item", has_text="AI report"), ms=800)
+            await page.locator(".rp-card").first.wait_for()
+            await until(t0, 2.2)
+            await click(page, page.locator(".rp-card", has_text="findings"), ms=800)
+            await until(t0, 4.6)
+            await point(page, page.locator(".rp-classes .rp-table"), ms=900)
+            await until(t0, 7.4)
+            await point(page, page.locator(".rp-plain"), ms=900)
+            await until(t0, 9.6)
+            await page.mouse.wheel(0, 520)  # Lenis scrolls the page smoothly to the matrix and the cut-off chart
+            await asyncio.sleep(1.0)
+            await point(page, page.locator(".rp-matrix"), ms=900)
+        await scene("report", report)
 
         # ---- end card
         await page.goto(STAGE)

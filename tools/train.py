@@ -163,6 +163,10 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="use only N images per split (quick test run)")
     a = ap.parse_args()
     cfg = CONFIG[a.kind]
+    sys.stdout.reconfigure(line_buffering=True)  # epoch lines show up at once even when output goes to a log file
+    if sys.platform == "win32":  # idle sleep freezes a run for hours (closing the lid still sleeps the laptop)
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED, ends with the process
     epochs, batch = a.epochs or cfg["epochs"], a.batch or cfg["batch"]
 
     data = ROOT / "datasets" / a.kind
