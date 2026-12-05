@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronRight, Inbox, Link, ListOrdered, Phone, X } from "lucide-react";
+import { CalendarDays, ChevronRight, Link, ListOrdered, Phone, X, CheckCircle, Search, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { RequestStatus, Summary, TriageRequest, Urgency } from "../lib/api";
 import { api, imageUrl } from "../lib/api";
@@ -60,10 +60,33 @@ export function Requests({ queue, reload }: { queue: TriageRequest[] | null; rel
       {queue === null ? (
         <div className="group" style={{ marginTop: 20 }}>{[0, 1, 2].map((i) => <div key={i} className="row skeleton-row"><span className="skel circle" /><span className="skel line" /></div>)}</div>
       ) : sections.length === 0 ? (
-        <div className="empty">
-          <span className="squircle lg" style={{ ["--hue" as string]: "var(--hue-orange)" }}><Inbox /></span>
-          <h2 className="title-2">{queue.length ? "Nothing in this group" : "All caught up"}</h2>
-          <p className="muted">{queue.length ? "Choose another filter to see the other requests." : "New requests from patients will show up here."}</p>
+        <div className="empty big">
+          <span className="squircle lg" style={{ ["--hue" as string]: queue.length ? "var(--hue-amber)" : "var(--hue-green)" }}>
+            {queue.length ? <Search /> : <CheckCircle />}
+          </span>
+          <h2 className="title-2">{queue.length ? "No requests in this filter" : "All caught up"}</h2>
+          <p className="muted" style={{ maxWidth: "40ch" }}>
+            {queue.length
+              ? "No requests match the current urgency filter. Try selecting a different filter or 'All' to see everything."
+              : "No patients are waiting. New requests from the clinic's public page will appear here automatically."}
+          </p>
+          {!queue.length && (
+            <div className="empty-note" style={{ marginTop: 16, textAlign: "left", maxWidth: "320px" }}>
+              <p style={{ fontWeight: 600, marginBottom: 8 }}>How it works:</p>
+              <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>
+                <li>Patients visit your clinic's public page</li>
+                <li>They answer questions about symptoms</li>
+                <li>Optionally upload a photo of their teeth</li>
+                <li>AI triages urgency (Emergency → Routine)</li>
+                <li>You call them back and mark as Booked/Closed</li>
+              </ul>
+            </div>
+          )}
+          {queue.length && (
+            <button className="btn secondary" onClick={() => setFilter("all")} style={{ marginTop: 12 }}>
+              <RotateCcw />Show all requests
+            </button>
+          )}
         </div>
       ) : sections.map(([u, rows]) => (
         <section key={u} className="list-section">

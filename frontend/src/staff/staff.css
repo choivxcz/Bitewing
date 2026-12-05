@@ -471,3 +471,29 @@ a.chip:hover { text-decoration: none; color: var(--focus); }
 .rp-col > .tile { display: grid; gap: 14px; align-content: start; }
 .cm { justify-content: start; }
 .cm-head { line-height: 1; overflow: visible; }
+
+/* ---------- enhanced X-ray viewer toolbar ---------- */
+.film-toolbar { flex-wrap: wrap; gap: 4px 8px; justify-content: center; padding: 6px 10px; }
+.toolbar-group { display: inline-flex; align-items: center; gap: 4px; }
+.film-toolbar .icon-btn.active { background: var(--brand-soft); color: var(--brand); }
+.film-toolbar .icon-btn.active:hover { background: var(--brand); color: #fff; }
+.film-toolbar label { cursor: pointer; }
+.film-toolbar input[type="range"] { accent-color: var(--brand); }
+
+/* measurement delete button */
+.measurement-delete { background: rgba(255,255,255,0.9); border: none; border-radius: 50%; padding: 4px; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); display: flex; align-items: center; justify-content: center; }
+.measurement-delete:hover { background: #fff; transform: scale(1.1); }
+.measurement-delete:active { transform: scale(0.9); }
+.measurement-delete svg { width: 14px; height: 14px; color: var(--text-2); }
+.measurement-delete:hover svg { color: var(--hue-red); }
+
+/* treatment plan */
+.treatment-item { animation: slide-in 300ms cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes slide-in { from { opacity: 0; transform: translateY(-10px); } }
+.treatment-item .input { transition: border-color 140ms, box-shadow 140ms; }
+.treatment-item .input:focus { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent); }
+.treatment-item select.input { cursor: pointer; }
+.treatment-item textarea.input { font-family: var(--font); }
+
+/* keyboard shortcuts in viewer */
+.shortcuts dt kbd { font-size: 11px; min-width: 40px; }

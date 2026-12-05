@@ -1,4 +1,4 @@
-import { Camera, CircleCheck, Database, ExternalLink, Grid3x3, Info, ListChecks, OctagonAlert, ScanLine, ShieldCheck, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { Camera, CircleCheck, Database, Download, ExternalLink, Grid3x3, Info, ListChecks, OctagonAlert, ScanLine, ShieldCheck, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import CountUp from "../components/CountUp/CountUp";
 import type { ClassScore, ModelReport, ModelScore } from "../lib/api";
@@ -61,11 +61,26 @@ export function Report() {
     });
   }, { scope: root, dependencies: [active, kinds.length] });
 
+  const exportReport = () => {
+    if (!report) return;
+    const json = JSON.stringify(report, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `ai-report-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="page wide report" ref={root}>
       <header className="page-head stacked">
         <span className="caption today-date">{report?.generated_at ? `Scored ${fmtDate(Date.parse(report.generated_at) / 1000)} on ${report.device}` : "Model check"}</span>
-        <h1 className="large-title">How reliable is the AI?</h1>
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 16, width: "100%", justifyContent: "space-between" }}>
+          <h1 className="large-title">How reliable is the AI?</h1>
+          {report && <button className="btn secondary" onClick={exportReport}><Download />Export report (JSON)</button>}
+        </div>
       </header>
       <p className="lede muted">Each model was scored on {report ? "images it never learned from" : "…"}. Nothing it suggests reaches a patient until a dentist confirms it, and these numbers show where to trust it and where to look twice.</p>
 

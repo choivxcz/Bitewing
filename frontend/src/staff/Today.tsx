@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { CalendarDays, ChartColumn, ChevronRight, Images, Inbox, ScanLine, ShieldCheck, UserPlus } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronRight, CheckCircle, Images, Inbox, ScanLine, ShieldCheck, UserPlus } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ModelReport, Summary, TriageRequest, User } from "../lib/api";
 import { api } from "../lib/api";
@@ -40,8 +40,12 @@ export function Today({ user, queue, go }: { user: User; queue: TriageRequest[] 
             {URGENCY_ORDER.map((u) => { const n = summary?.open_by_urgency[u] ?? 0; return n ? <span key={u} style={{ flex: n, background: URGENCY[u].color }} /> : null; })}
           </div>
           {queue && !open.length && (
-            <div className="tile-empty"><span className="squircle lg"><Inbox /></span><span className="headline">No one waiting</span>
-              <span className="caption">Requests from the patient page land here, most urgent first.</span></div>
+            <div className="tile-empty">
+              <span className="squircle lg" style={{ ["--hue" as string]: "var(--hue-green)" }}><CheckCircle /></span>
+              <span className="headline">No one waiting</span>
+              <span className="caption">Requests from the patient page land here, most urgent first.</span>
+              <span className="caption" style={{ color: "var(--hue-green)", fontWeight: 600 }}>All caught up!</span>
+            </div>
           )}
           <ul className="mini-list">
             {open.slice(0, 3).map((t) => (

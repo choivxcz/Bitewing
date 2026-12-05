@@ -9,6 +9,7 @@ import { AiScores, RecentXrays } from "./Insights";
 import { Modal } from "./Sheet";
 import { StudyView } from "./StudyView";
 import { ReadingFilm } from "./XrayViewer";
+import { PatientTimeline } from "./Timeline";
 
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   return <span className="avatar" style={{ width: size, height: size, fontSize: size * 0.38, background: avatarColor(name) }}>{initials(name)}</span>;
@@ -63,11 +64,29 @@ export function PatientList({ onOpen, newOpen, setNewOpen }: { onOpen(id: number
       {patients === null ? (
         <div className="group">{[0, 1, 2, 3].map((i) => <div key={i} className="row skeleton-row"><span className="skel circle" /><span className="skel line" /></div>)}</div>
       ) : patients.length === 0 ? (
-        <div className="empty">
-          <span className="squircle lg" style={{ ["--hue" as string]: "var(--hue-blue)" }}><UserRound /></span>
-          <h2 className="title-2">{q ? "No one by that name" : "No patients yet"}</h2>
-          <p className="muted">{q ? "Check the spelling, or add them as a new patient." : "Add your first patient to start reading their X-rays."}</p>
-          <button className="btn" onClick={() => setNewOpen(true)}><Plus />New patient</button>
+        <div className="empty big">
+          <span className="squircle lg" style={{ ["--hue" as string]: q ? "var(--hue-amber)" : "var(--hue-blue)" }}>
+            {q ? <Search /> : <UserRound />}
+          </span>
+          <h2 className="title-2">{q ? "No patients found" : "No patients yet"}</h2>
+          <p className="muted" style={{ maxWidth: "40ch" }}>
+            {q
+              ? "No patients match your search. Check the spelling or try a different name."
+              : "Get started by adding your first patient. You'll be able to upload X-rays, review AI findings, and build treatment plans."}
+          </p>
+          {!q && (
+            <div className="empty-note" style={{ marginTop: 16, textAlign: "left", maxWidth: "300px" }}>
+              <p style={{ fontWeight: 600, marginBottom: 8 }}>What you can do:</p>
+              <ul style={{ margin: 0, paddingLeft: 20, display: "grid", gap: 6 }}>
+                <li>Add patients with name, birth year, and phone</li>
+                <li>Upload panoramic X-rays (drag & drop supported)</li>
+                <li>Review AI-detected findings with one click</li>
+                <li>Create treatment plans from confirmed findings</li>
+                <li>Track patient history over time</li>
+              </ul>
+            </div>
+          )}
+          <button className="btn" onClick={() => setNewOpen(true)} style={{ marginTop: 12 }}><Plus />{q ? "Clear search" : "Add your first patient"}</button>
         </div>
       ) : groups.map(([letter, rows]) => (
         <section key={letter} className="list-section">
@@ -147,7 +166,8 @@ function NewPatient({ open, onClose, onCreated }: { open: boolean; onClose(): vo
 export function PatientPage({ id, onBack }: { id: number; onBack(): void }) {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [study, setStudy] = useState<Study | null>(null);
-  const [reading, setReading] = useState<string | null>(null); // preview URL while the AI reads
+  const [studies, setStudies] = useState<Study[]>([]);
+  const [reading, setReading] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
@@ -156,6 +176,7 @@ export function PatientPage({ id, onBack }: { id: number; onBack(): void }) {
   useEffect(() => {
     let live = true;
     api<Patient>(`/api/patients/${id}`).then((p) => { if (!live) return; setPatient(p); if (p.studies[0]) openStudy(p.studies[0].id); });
+    api<Study[]>(`/api/patients/${id}/studies`).then(setStudies).catch(() => setStudies([]));
     return () => { live = false; };
   }, [id, openStudy]);
 
@@ -240,6 +261,8 @@ export function PatientPage({ id, onBack }: { id: number; onBack(): void }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {studies.length > 0 && <PatientTimeline patientId={patient.id} studies={studies} />}
     </div>
   );
 }
